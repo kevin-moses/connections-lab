@@ -1,3 +1,4 @@
+import { io } from "/socket.io/socket.io.esm.min.js";
 import { createDetector } from "/breath.js";
 import { loadParams, renderControls, resetParams } from "/params.js";
 

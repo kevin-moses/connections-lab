@@ -119,6 +119,7 @@ main {
 #pair-url { color: var(--muted); font-size: 12px; word-break: break-all; }
 #pair-warning { color: var(--exhale); font-size: 13px; }
 .hint { color: var(--muted); font-size: 13px; }
+.card a { color: var(--inhale); }
 
 #panel {
     position: fixed;
@@ -164,3 +165,5 @@ main {
 }
 
 .actions { display: flex; gap: 8px; }
+
+html:not(.file) .file-only, html.file .served-only { display: none; }

@@ -4,11 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Breathe</title>
-    <link rel="icon" href="/phone/icon-192.png">
-    <link rel="stylesheet" href="/style.css">
+    <link rel="icon" href="phone/icon-192.png">
+    <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <header>
+    <header class="served-only">
         <span id="status" class="pill">waiting for phone</span>
         <button id="settings-toggle" type="button">Tune</button>
     </header>
@@ -24,11 +24,16 @@
     <section id="pair">
         <div class="card">
             <h1>Breathe</h1>
-            <p>Scan with your phone to pair.</p>
-            <div id="qr"></div>
-            <p id="code">····</p>
-            <p id="pair-url"></p>
-            <p id="pair-warning" hidden></p>
+            <div class="served-only">
+                <p>Scan with your phone to pair.</p>
+                <div id="qr"></div>
+                <p id="code">····</p>
+                <p id="pair-url"></p>
+                <p id="pair-warning" hidden></p>
+            </div>
+            <div class="file-only">
+                <p>Pairing runs through the server. In <code>final/</code>, run <code>npm run dev</code>, then open <a href="http://localhost:3000/">localhost:3000</a>.</p>
+            </div>
             <p class="hint">Sit upright. Hold the phone flat against your chest, screen facing out, top of the phone pointing up.</p>
         </div>
     </section>
@@ -42,7 +47,11 @@
         </div>
     </aside>
 
-    <script src="/socket.io/socket.io.js"></script>
-    <script type="module" src="/desktop.js"></script>
+    <script>
+        // Opened as a file, the browser blocks module scripts under CORS (origin null), and pairing
+        // needs the server anyway, so the card shows how to start it instead.
+        if (location.protocol === "file:") document.documentElement.classList.add("file");
+        else import("/desktop.js");
+    </script>
 </body>
 </html>

@@ -12,6 +12,8 @@ npm run dev
 
 Open `https://localhost:3000` on the computer and scan the QR code with the phone. The phone browser will warn about the self-signed cert. Accept it to continue.
 
+Opening `public/index.html` straight from disk shows the command to start the server. Browsers refuse ES modules from `file://` with a CORS error, and pairing needs the server anyway.
+
 Phones only expose motion sensors over HTTPS. Without `certs/`, the server runs plain HTTP and the pairing card shows a warning. A tunnel or a deploy also works. Set `PUBLIC_URL` to its origin so the QR code points there.
 
 ## Test without a phone
