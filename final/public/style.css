@@ -49,6 +49,7 @@ button {
 .pill.live { color: var(--inhale); }
 
 main {
+    position: relative;
     height: 100vh;
     display: flex;
     flex-direction: column;
@@ -88,8 +89,8 @@ main {
     position: fixed;
     inset: 0;
     display: grid;
-    place-items: center;
-    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    place-items: center start;
+    padding: 0 5vw;
     z-index: 2;
 }
 #pair[hidden] { display: none; }
@@ -165,5 +166,20 @@ main {
 }
 
 .actions { display: flex; gap: 8px; }
+
+/* First in the body and positioned, so everything after it paints on top. */
+#room {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+
+/* Drags on empty space reach the room so the lamp can move. */
+main, #graph, #pair { pointer-events: none; }
+/* The orb waits while the pairing card is up, so the lamp in the room is what you see first. */
+body:has(#pair:not([hidden])) main { visibility: hidden; }
+.card { pointer-events: auto; }
 
 html:not(.file) .file-only, html.file .served-only { display: none; }

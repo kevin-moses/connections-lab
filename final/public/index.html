@@ -8,6 +8,8 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+    <canvas id="room"></canvas>
+
     <header class="served-only">
         <span id="status" class="pill">waiting for phone</span>
         <button id="settings-toggle" type="button">Tune</button>
@@ -47,6 +49,7 @@
         </div>
     </aside>
 
+    <script src="room.js"></script>
     <script>
         // Opened as a file, the browser blocks module scripts under CORS (origin null), and pairing
         // needs the server anyway, so the card shows how to start it instead.
