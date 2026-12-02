@@ -2,7 +2,8 @@ import express from "express";
 import { Server } from "socket.io";
 import { createServer as createHttp } from "node:http";
 import { createServer as createHttps } from "node:https";
-import { createServer as createNet } from "node:net";
+import { createServer as createNet, isIP } from "node:net";
+import { X509Certificate } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import QRCode from "qrcode";
@@ -13,9 +14,9 @@ const useHttps = existsSync(CERT.key) && existsSync(CERT.cert);
 
 const app = express();
 app.set("trust proxy", true);
-const server = useHttps
-    ? createHttps({ key: readFileSync(CERT.key), cert: readFileSync(CERT.cert) }, app)
-    : createHttp(app);
+const tls = useHttps ? { key: readFileSync(CERT.key), cert: readFileSync(CERT.cert) } : null;
+const server = tls ? createHttps(tls, app) : createHttp(app);
+const cert = tls && new X509Certificate(tls.cert);
 const io = new Server(server);
 
 app.use(express.static("public"));
@@ -53,12 +54,24 @@ function publicOrigin(req) {
     return url.origin;
 }
 
+// Why a phone could not open the pairing link, or null if it can. The self-signed cert names the
+// LAN address it was made for, so when the Wi-Fi hands this computer a new address, phones refuse it.
+function pairWarning(url) {
+    const { protocol, hostname } = new URL(url);
+    if (protocol !== "https:") {
+        return "This link is plain HTTP, so the phone cannot read its motion sensor. Run `npm run cert` and restart, or open through an HTTPS tunnel.";
+    }
+    if (!cert || process.env.PUBLIC_URL) return null;
+    const covered = isIP(hostname) ? cert.checkIP(hostname) : cert.checkHost(hostname);
+    return covered ? null : `The HTTPS certificate does not cover ${hostname}, so the phone will refuse the page. This computer's address has probably changed. Run \`npm run cert\` and restart.`;
+}
+
 app.get("/pair/:code", async (req, res) => {
     const code = parseCode(req.params.code);
     if (!code) return res.status(400).json({ error: "bad code" });
     const url = `${publicOrigin(req)}/phone/?room=${code}`;
     const svg = await QRCode.toString(url, { type: "svg", margin: 1 });
-    res.json({ url, svg, secure: url.startsWith("https:") });
+    res.json({ url, svg, warning: pairWarning(url) });
 });
 
 // code -> { desktop: socketId | null, phone: socketId | null }
@@ -72,24 +85,33 @@ function newCode() {
     return code;
 }
 
-const otherRole = { desktop: "phone", phone: "desktop" };
 
-function seat(socket, role, code) {
-    const room = rooms.get(code) ?? { desktop: null, phone: null };
-    const previous = room[role];
-    if (previous && previous !== socket.id) {
-        const old = io.sockets.sockets.get(previous);
-        old?.emit("replaced");
-        old?.leave(code);
-        if (old) old.data = {};
-    }
-    room[role] = socket.id;
+// Tells everyone in a room who else is there: the desktop learns which phones are in it, in the
+// order they joined, and each phone learns whether a desktop is showing.
+function announce(code) {
+    const room = rooms.get(code);
+    if (!room) return;
+    if (room.desktop) io.to(room.desktop).emit("phones", [...room.phones]);
+    for (const id of room.phones) io.to(id).emit("peer", { connected: Boolean(room.desktop) });
+}
+
+function seatDesktop(socket, code) {
+    const room = rooms.get(code) ?? { desktop: null, phones: new Set() };
+    room.desktop = socket.id;
     rooms.set(code, room);
-    socket.data = { role, code };
+    socket.data = { role: "desktop", code };
     socket.join(code);
-    const peer = room[otherRole[role]];
-    if (peer) io.to(peer).emit("peer", { connected: true });
-    return Boolean(peer);
+    announce(code);
+    return room.phones.size > 0;
+}
+
+function seatPhone(socket, code) {
+    const room = rooms.get(code);
+    room.phones.add(socket.id);
+    socket.data = { role: "phone", code };
+    socket.join(code);
+    announce(code);
+    return Boolean(room.desktop);
 }
 
 io.on("connection", (socket) => {
@@ -97,31 +119,32 @@ io.on("connection", (socket) => {
     socket.on("desktop:hello", (requested, ack) => {
         const wanted = parseCode(requested);
         const code = wanted && !rooms.get(wanted)?.desktop ? wanted : newCode();
-        const peerConnected = seat(socket, "desktop", code);
+        const peerConnected = seatDesktop(socket, code);
         ack?.({ code, peerConnected });
     });
 
     socket.on("phone:join", (requested, ack) => {
         const code = parseCode(requested);
         if (!code || !rooms.has(code)) return ack?.({ ok: false, error: "No screen is showing that code." });
-        const peerConnected = seat(socket, "phone", code);
+        const peerConnected = seatPhone(socket, code);
         ack?.({ ok: true, code, peerConnected });
     });
 
     socket.on("samples", (raw) => {
         const samples = parseSamples(raw);
         if (socket.data.role !== "phone" || !samples) return;
-        socket.to(socket.data.code).volatile.emit("samples", samples);
+        const desktop = rooms.get(socket.data.code)?.desktop;
+        if (desktop) io.to(desktop).volatile.emit("samples", { from: socket.id, samples });
     });
 
     socket.on("disconnect", () => {
         const { role, code } = socket.data;
         const room = rooms.get(code);
-        if (!room || room[role] !== socket.id) return;
-        room[role] = null;
-        const peer = room[otherRole[role]];
-        if (peer) io.to(peer).emit("peer", { connected: false });
-        else rooms.delete(code);
+        if (!room) return;
+        if (role === "desktop" && room.desktop === socket.id) room.desktop = null;
+        if (role === "phone") room.phones.delete(socket.id);
+        if (!room.desktop && room.phones.size === 0) rooms.delete(code);
+        else announce(code);
     });
 });
 
@@ -151,4 +174,8 @@ front.listen(PORT, () => {
     console.log(`desktop: ${scheme}://localhost:${PORT}`);
     if (lan) console.log(`phone:   ${scheme}://${lan}:${PORT}/phone/`);
     if (!useHttps) console.log("phones need HTTPS for motion sensors. Run `npm run cert` and restart, or set PUBLIC_URL to a tunnel.");
+    else if (lan && !process.env.PUBLIC_URL) {
+        const warning = pairWarning(`https://${lan}`);
+        if (warning) console.log(warning);
+    }
 });

@@ -51,7 +51,6 @@ function setPeer(connected) {
 
 socket.on("connect", () => (code ? join(code) : render("code")));
 socket.on("peer", ({ connected }) => setPeer(connected));
-socket.on("replaced", () => { stop(); render("code", "Another phone took over this screen."); });
 
 $("code-form").onsubmit = (e) => {
     e.preventDefault();
@@ -131,4 +130,6 @@ document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && stopSensor) keepAwake();
 });
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/phone/sw.js", { scope: "/phone/" });
+// Browsers refuse service workers over a self-signed cert. The page works without one; it only
+// loses offline launches, so the failure is not worth an error in the console.
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/phone/sw.js", { scope: "/phone/" }).catch(() => {});

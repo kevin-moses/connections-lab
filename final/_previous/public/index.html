@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>New Locations</title>
+        <link rel="stylesheet" href="/leaflet/leaflet.css">
+        <style>
+            body { margin: 0; font-family: sans-serif; }
+            h1 { margin: 0; padding: 10px 16px; }
+            #map { height: calc(100vh - 60px); }
+        </style>
+        <script type="importmap">
+            { "imports": { "leaflet": "/leaflet/leaflet-src.esm.js" } }
+        </script>
+    </head>
+    <body>
+        <h1>Add a new location</h1>
+        <div id="map"></div>
+        <script type="module" src="app.js"></script>
+    </body>
+</html>

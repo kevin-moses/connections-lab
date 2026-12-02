@@ -1,19 +1,11 @@
+import { io } from "/socket.io/socket.io.esm.min.js";
 import { createDetector } from "/breath.js";
 import { loadParams, renderControls, resetParams } from "/params.js";
+import { TICK_MS, createSyncTimer, together, trailLength } from "/sync.js";
 
 const $ = (id) => document.getElementById(id);
 const socket = io();
 const params = loadParams();
-const detector = createDetector();
-
-const PHASE_COLOR = {
-    calibrating: "--hold", hold: "--hold", moving: "--hold",
-    inhale: "--inhale", exhale: "--exhale",
-};
-const PHASE_LABEL = {
-    calibrating: "settling…", hold: "hold", moving: "moving, hold still",
-    inhale: "inhale", exhale: "exhale",
-};
 
 // Connection status: no phone, paired but not streaming, or receiving samples.
 const STATUS = {
@@ -24,11 +16,23 @@ const STATUS = {
 const STALE_MS = 2000;
 
 let status = "waiting";
-let lastSampleAt = 0;
-let reading = null;
-let orbSize = params.orbMin;
-let history = [];
+const syncTimer = createSyncTimer();
+let sync = { togetherMs: null, slipping: false, amount: 0 };
+let lastTick = performance.now();
+// One entry per phone, keyed by socket id, in the order the phones joined. Every phone has its own
+// detector and drives its own light. The Tune panel's readout shows the first phone.
+let phones = new Map();
 let rate = { count: 0, since: performance.now(), hz: 0 };
+
+// trail holds the phone's light level once per sync tick while it streams, for sync.js to compare.
+const newPhone = () => ({ detector: createDetector(), reading: null, lastSampleAt: 0, level: 0, trail: [] });
+const firstPhone = () => phones.values().next().value;
+
+function forget(phone) {
+    phone.detector.reset();
+    phone.reading = null;
+    phone.trail = [];
+}
 
 function setStatus(next) {
     if (next === status) return;
@@ -37,11 +41,7 @@ function setStatus(next) {
     $("status").textContent = s.text;
     $("status").classList.toggle("live", s.live);
     $("pair").hidden = !s.pair;
-    if (next !== "live") {
-        detector.reset();
-        history = [];
-        reading = null;
-    }
+    if (next !== "live") for (const phone of phones.values()) forget(phone);
 }
 
 async function showPairing(code) {
@@ -49,9 +49,8 @@ async function showPairing(code) {
     const info = await fetch(`/pair/${code}`).then((r) => r.json());
     $("qr").innerHTML = info.svg;
     $("pair-url").textContent = info.url;
-    $("pair-warning").hidden = info.secure;
-    $("pair-warning").textContent =
-        "This link is plain HTTP, so the phone cannot read its motion sensor. Run `npm run cert` and restart, or open through an HTTPS tunnel.";
+    $("pair-warning").hidden = !info.warning;
+    $("pair-warning").textContent = info.warning ?? "";
 }
 
 socket.on("connect", () => {
@@ -62,15 +61,19 @@ socket.on("connect", () => {
     });
 });
 
-socket.on("peer", ({ connected }) => setStatus(connected ? "paired" : "waiting"));
+// Phones that stay keep their detector and light.
+socket.on("phones", (ids) => {
+    phones = new Map(ids.map((id) => [id, phones.get(id) ?? newPhone()]));
+    if (ids.length === 0) setStatus("waiting");
+    else if (status === "waiting") setStatus("paired");
+});
 
-socket.on("samples", (samples) => {
-    lastSampleAt = performance.now();
+socket.on("samples", ({ from, samples }) => {
+    const phone = phones.get(from);
+    if (!phone) return;
+    phone.lastSampleAt = performance.now();
     setStatus("live");
-    for (const sample of samples) {
-        reading = detector.push(sample, params);
-        history.push(reading);
-    }
+    for (const sample of samples) phone.reading = phone.detector.push(sample, params);
     rate.count += samples.length;
 });
 
@@ -79,67 +82,49 @@ $("settings-toggle").onclick = () => { $("panel").hidden = !$("panel").hidden; }
 $("reset").onclick = () => { resetParams(params); renderControls($("controls"), params); };
 $("show-pair").onclick = () => { $("pair").hidden = !$("pair").hidden; };
 
+// Each light's brightness follows its own phone's breath: 0 at the bottom of an exhale, 1 at the
+// top of an inhale. A phone that has not started, or has stopped, rests at 0, which is dim, not off.
+function updateLights(now) {
+    for (const phone of phones.values()) {
+        if (phone.reading && now - phone.lastSampleAt > STALE_MS) forget(phone);
+        const target = phone.reading ? (phone.reading.value + 1) / 2 : 0;
+        phone.level += (target - phone.level) * params.lightEase;
+    }
+    dispatchEvent(new CustomEvent("room:lights", { detail: Array.from(phones.values(), (p) => p.level) }));
+}
+
+// Runs on a fixed clock, not per frame, so every phone's trail lines up tick for tick. The timer in
+// sync.js decides when the room starts changing, how it rides out short slips, and when it settles back.
+function updateSync(now) {
+    if (now - lastTick > 1000) lastTick = now - TICK_MS; // the tab was hidden, so skip the gap
+    while (now - lastTick >= TICK_MS) {
+        lastTick += TICK_MS;
+        const keep = trailLength(params.syncOffset);
+        for (const phone of phones.values()) {
+            if (!phone.reading) continue;
+            phone.trail.push(phone.level);
+            if (phone.trail.length > keep) phone.trail.splice(0, phone.trail.length - keep);
+        }
+        sync = syncTimer.tick(together(Array.from(phones.values(), (p) => p.trail), params.syncOffset));
+    }
+    dispatchEvent(new CustomEvent("room:sync", { detail: sync.amount }));
+}
+
 function frame(now) {
-    if (status === "live" && now - lastSampleAt > STALE_MS) setStatus("paired");
+    updateLights(now);
+    updateSync(now);
+    if (status === "live" && ![...phones.values()].some((p) => p.reading)) setStatus("paired");
     if (now - rate.since >= 1000) {
         rate = { count: 0, since: now, hz: (rate.count * 1000) / (now - rate.since) };
     }
-
-    const value = reading?.value ?? -1;
-    const target = params.orbMin + ((value + 1) / 2) * (params.orbMax - params.orbMin);
-    orbSize += (target - orbSize) * params.orbEase;
-    const phase = reading?.phase ?? "hold";
-    $("orb").style.setProperty("--size", orbSize.toFixed(4));
-    $("orb").style.setProperty("--c", `var(${PHASE_COLOR[phase]})`);
-    $("phase").textContent = reading ? PHASE_LABEL[phase] : " ";
-    $("bpm").textContent = reading?.bpm ? `${reading.bpm.toFixed(1)} bpm` : "-- bpm";
-    $("count").textContent = `${reading?.breaths ?? 0} breaths`;
-
-    trimHistory();
-    drawGraph();
-    if (!$("panel").hidden) drawReadout();
+    if (!$("panel").hidden) drawReadout(firstPhone()?.reading);
     requestAnimationFrame(frame);
 }
 
-function trimHistory() {
-    const newest = history.at(-1)?.t ?? 0;
-    const cutoff = newest - params.graphWindow * 1000;
-    const first = history.findIndex((r) => r.t >= cutoff);
-    if (first > 0) history = history.slice(first);
-}
-
-function drawGraph() {
-    const canvas = $("graph");
-    const dpr = devicePixelRatio;
-    const w = canvas.clientWidth * dpr;
-    const h = canvas.clientHeight * dpr;
-    if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
-    const ctx = canvas.getContext("2d");
-    ctx.clearRect(0, 0, w, h);
-    if (history.length < 2) return;
-
-    const css = getComputedStyle(document.documentElement);
-    const newest = history.at(-1).t;
-    const span = params.graphWindow * 1000;
-    const x = (t) => w - ((newest - t) / span) * w;
-    const y = (v) => h / 2 - v * (h / 2 - 8 * dpr);
-
-    ctx.lineWidth = 2 * dpr;
-    for (let i = 1; i < history.length; i++) {
-        const a = history[i - 1];
-        const b = history[i];
-        ctx.strokeStyle = css.getPropertyValue(PHASE_COLOR[b.phase]);
-        ctx.beginPath();
-        ctx.moveTo(x(a.t), y(a.value));
-        ctx.lineTo(x(b.t), y(b.value));
-        ctx.stroke();
-    }
-}
-
-function drawReadout() {
-    const r = reading;
+function drawReadout(r) {
     $("readout").textContent = r
         ? [
+            `phones    ${phones.size}`,
             `samples   ${rate.hz.toFixed(0)} Hz`,
             `axis      ${r.axis}`,
             `amplitude ${r.amplitude.toFixed(4)} m/s²`,
@@ -147,6 +132,10 @@ function drawReadout() {
             `value     ${r.value.toFixed(3)}`,
             `slope     ${r.slope.toFixed(3)} /s`,
             `phase     ${r.phase}`,
+            `bpm       ${r.bpm ? r.bpm.toFixed(1) : "--"}`,
+            `breaths   ${r.breaths ?? 0}`,
+            `together  ${sync.togetherMs === null ? "no" : `${(sync.togetherMs / 1000).toFixed(1)} s${sync.slipping ? " (slipping)" : ""}`}`,
+            `room      ${(sync.amount * 100).toFixed(0)}% changed`,
         ].join("\n")
         : "no samples yet";
 }

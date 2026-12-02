@@ -25,10 +25,11 @@ export const PARAMS = [
         hint: "Bigger jolts pause detection." },
     { group: "Phases", key: "warmup", label: "Warm-up", kind: "range", min: 0, max: 10, step: 0.5, value: 8.5, unit: "s" },
 
-    { group: "Display", key: "orbMin", label: "Orb min", kind: "range", min: 0.1, max: 1, step: 0.01, value: 0.35 },
-    { group: "Display", key: "orbMax", label: "Orb max", kind: "range", min: 0.2, max: 1, step: 0.01, value: 0.8 },
-    { group: "Display", key: "orbEase", label: "Orb easing", kind: "range", min: 0.01, max: 1, step: 0.01, value: 0.12 },
-    { group: "Display", key: "graphWindow", label: "Graph window", kind: "range", min: 5, max: 120, step: 1, value: 30, unit: "s" },
+    { group: "Display", key: "lightEase", label: "Light easing", kind: "range", min: 0.01, max: 1, step: 0.01, value: 0.12,
+        hint: "How quickly each light follows its phone's breath. Lower is smoother." },
+
+    { group: "Sync", key: "syncOffset", label: "Sync offset", kind: "range", min: 0, max: 2, step: 0.1, value: 0.8, unit: "s",
+        hint: "How far apart in time two people's breaths can be and still count as together." },
 ];
 
 const STORAGE_KEY = "breath.params.v1";
