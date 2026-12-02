@@ -176,6 +176,11 @@ void main() { mainImage(outColor, gl_FragCoord.xy); }`;
     let sync = 0;
     window.addEventListener("room:sync", (e) => { sync = Math.max(Math.min(Number(e.detail) || 0, 1), 0); });
 
+    // The shader's clock counts from when the room opened, sent by desktop.js, so every screen in a
+    // room shows the lights at the same point in their orbit. Until then it counts from page load.
+    let start = 0;
+    window.addEventListener("room:clock", (e) => { start = performance.now() - (Number(e.detail) || 0); });
+
     function frame(now) {
         const w = canvas.clientWidth;
         const h = canvas.clientHeight;
@@ -184,7 +189,7 @@ void main() { mainImage(outColor, gl_FragCoord.xy); }`;
             gl.viewport(0, 0, w, h);
         }
         gl.uniform3f(loc.resolution, w, h, 1);
-        gl.uniform1f(loc.time, now / 1000);
+        gl.uniform1f(loc.time, (now - start) / 1000);
         gl.uniform4fv(loc.mouse, mouse);
         gl.uniform1i(loc.lightCount, lightCount);
         gl.uniform1fv(loc.lightLevel, lightLevels);

@@ -6,6 +6,7 @@
     --exhale: #f2b880;
     --card: #181d24;
     --line: #262d37;
+    --font-family: "Jost", "Futura", sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -16,7 +17,7 @@ body {
     overflow: hidden;
     background: var(--bg);
     color: var(--fg);
-    font: 15px/1.4 system-ui, -apple-system, sans-serif;
+    font: 15px/1.4 var(--font-family);
 }
 
 header {

@@ -34,11 +34,13 @@ Railway terminates HTTPS and forwards plain HTTP to `$PORT`, so no cert is neede
 4. In Settings, under Networking, click **Generate Domain**.
 5. Open the domain on the computer and scan the QR code with the phone.
 
+Everyone in one room scans the same QR code, and each phone adds a light. The screen's address ends in `?room=CODE`. Open that exact link in another tab or on another computer to show the same room, with the same lights at the same point in their orbit. Opening the bare domain starts a new room.
+
 Keep the service at one replica. Rooms live in server memory, so a desktop and a phone on different replicas would never meet.
 
 ## Files
 
-- `index.js` serves the pages, makes QR codes at `/pair/:code`, and seats one desktop and any number of phones per 4-letter room. Each phone becomes a light orbiting the oval.
+- `index.js` serves the pages, makes QR codes at `/pair/:code`, and seats any number of screens and phones per 4-letter room. Every screen gets every phone's samples. Each phone becomes a light orbiting the oval.
 - `public/breath.js` is the pure detector. It turns `[t, x, y, z]` samples into a value in -1..1 and a phase.
 - `public/sync.js` decides whether everyone breathing is in step, allowing their breaths to be up to the Tune panel's Sync offset apart. After a second in step, the room slowly turns from cool blue to warm amber. Slips shorter than 2 s, like the turn at the end of a breath, do not reset it. A longer slip lets the room settle back.
 - `public/params.js` is the table of tunable parameters. The Tune panel is generated from it and saved to localStorage.

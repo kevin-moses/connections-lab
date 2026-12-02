@@ -74,7 +74,8 @@ app.get("/pair/:code", async (req, res) => {
     res.json({ url, svg, warning: pairWarning(url) });
 });
 
-// code -> { desktop: socketId | null, phone: socketId | null }
+// code -> { screens: Set<socketId>, phones: Set<socketId>, createdAt: ms }. Every screen in a room
+// gets every phone's samples, so they all draw the same lights.
 const rooms = new Map();
 
 function newCode() {
@@ -86,23 +87,23 @@ function newCode() {
 }
 
 
-// Tells everyone in a room who else is there: the desktop learns which phones are in it, in the
-// order they joined, and each phone learns whether a desktop is showing.
+// Tells everyone in a room who else is there: each screen learns which phones are in it, in the
+// order they joined, and each phone learns whether any screen is showing.
 function announce(code) {
     const room = rooms.get(code);
     if (!room) return;
-    if (room.desktop) io.to(room.desktop).emit("phones", [...room.phones]);
-    for (const id of room.phones) io.to(id).emit("peer", { connected: Boolean(room.desktop) });
+    for (const id of room.screens) io.to(id).emit("phones", [...room.phones]);
+    for (const id of room.phones) io.to(id).emit("peer", { connected: room.screens.size > 0 });
 }
 
 function seatDesktop(socket, code) {
-    const room = rooms.get(code) ?? { desktop: null, phones: new Set() };
-    room.desktop = socket.id;
+    const room = rooms.get(code) ?? { screens: new Set(), phones: new Set(), createdAt: Date.now() };
+    room.screens.add(socket.id);
     rooms.set(code, room);
     socket.data = { role: "desktop", code };
     socket.join(code);
     announce(code);
-    return room.phones.size > 0;
+    return room;
 }
 
 function seatPhone(socket, code) {
@@ -111,16 +112,17 @@ function seatPhone(socket, code) {
     socket.data = { role: "phone", code };
     socket.join(code);
     announce(code);
-    return Boolean(room.desktop);
+    return room.screens.size > 0;
 }
 
 io.on("connection", (socket) => {
-    // A desktop asks for its previous code back after a reload, and gets a fresh one if it is taken.
+    // A screen opened with ?room=CODE joins that room, alongside any screens already showing it.
+    // Without a code it starts a new room. elapsed is the room's age, so every screen in it runs
+    // the shader on the same clock and the lights sit at the same place in their orbit.
     socket.on("desktop:hello", (requested, ack) => {
-        const wanted = parseCode(requested);
-        const code = wanted && !rooms.get(wanted)?.desktop ? wanted : newCode();
-        const peerConnected = seatDesktop(socket, code);
-        ack?.({ code, peerConnected });
+        const code = parseCode(requested) ?? newCode();
+        const room = seatDesktop(socket, code);
+        ack?.({ code, peerConnected: room.phones.size > 0, elapsed: Date.now() - room.createdAt });
     });
 
     socket.on("phone:join", (requested, ack) => {
@@ -133,17 +135,16 @@ io.on("connection", (socket) => {
     socket.on("samples", (raw) => {
         const samples = parseSamples(raw);
         if (socket.data.role !== "phone" || !samples) return;
-        const desktop = rooms.get(socket.data.code)?.desktop;
-        if (desktop) io.to(desktop).volatile.emit("samples", { from: socket.id, samples });
+        const screens = rooms.get(socket.data.code)?.screens;
+        if (screens?.size) io.to([...screens]).volatile.emit("samples", { from: socket.id, samples });
     });
 
     socket.on("disconnect", () => {
         const { role, code } = socket.data;
         const room = rooms.get(code);
         if (!room) return;
-        if (role === "desktop" && room.desktop === socket.id) room.desktop = null;
-        if (role === "phone") room.phones.delete(socket.id);
-        if (!room.desktop && room.phones.size === 0) rooms.delete(code);
+        (role === "desktop" ? room.screens : room.phones).delete(socket.id);
+        if (room.screens.size === 0 && room.phones.size === 0) rooms.delete(code);
         else announce(code);
     });
 });

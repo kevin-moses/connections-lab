@@ -53,9 +53,13 @@ async function showPairing(code) {
     $("pair-warning").textContent = info.warning ?? "";
 }
 
+// The room code lives in the address bar, so reloading keeps the room, and opening the same link
+// in another tab or on another computer shows the same room with the same lights.
 socket.on("connect", () => {
-    socket.emit("desktop:hello", sessionStorage.getItem("breath.code"), ({ code, peerConnected }) => {
-        sessionStorage.setItem("breath.code", code);
+    const requested = new URLSearchParams(location.search).get("room");
+    socket.emit("desktop:hello", requested, ({ code, peerConnected, elapsed }) => {
+        history.replaceState(null, "", `?room=${code}`);
+        dispatchEvent(new CustomEvent("room:clock", { detail: elapsed }));
         showPairing(code);
         setStatus(peerConnected ? "paired" : "waiting");
     });
