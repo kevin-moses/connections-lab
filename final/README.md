@@ -1,6 +1,6 @@
 # Breathe
 
-A desktop page shows a breathing orb and waveform. A phone, paired by QR code, streams its accelerometer over Socket.IO. The person sits upright with the phone flat against their chest, screen out, top pointing up. Each breath tilts the chest slightly, and that tilt swings gravity between the phone's y and z axes.
+A desktop page shows a dark room with a black oval at its centre. Each phone paired by QR code adds a light that orbits the oval and streams its accelerometer over Socket.IO, and the light brightens as that person inhales and dims as they exhale. The person sits upright with the phone flat against their chest, screen out, top pointing up. Each breath tilts the chest slightly, and that tilt swings gravity between the phone's y and z axes.
 
 ## Run
 
@@ -41,6 +41,6 @@ Keep the service at one replica. Rooms live in server memory, so a desktop and a
 - `index.js` serves the pages, makes QR codes at `/pair/:code`, and seats one desktop and any number of phones per 4-letter room. Each phone becomes a light orbiting the oval.
 - `public/breath.js` is the pure detector. It turns `[t, x, y, z]` samples into a value in -1..1 and a phase.
 - `public/params.js` is the table of tunable parameters. The Tune panel is generated from it and saved to localStorage.
-- `public/desktop.js` runs one breath detector per phone. Each phone's breath sets its own light's brightness, and the first phone also drives the orb and the graph.
+- `public/desktop.js` runs one breath detector per phone. Each phone's breath sets its own light's brightness. The Tune panel's readout shows the first phone.
 - `public/room.js` draws the meditation room sketch full screen behind the page. Paste a new Shadertoy export into its `SKETCH` string to change it.
 - `public/phone/` is the installable PWA that reads the sensor.

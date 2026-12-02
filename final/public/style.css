@@ -4,7 +4,6 @@
     --muted: #7d8794;
     --inhale: #7cc4ff;
     --exhale: #f2b880;
-    --hold: #a9b4c2;
     --card: #181d24;
     --line: #262d37;
 }
@@ -47,43 +46,6 @@ button {
     color: var(--muted);
 }
 .pill.live { color: var(--inhale); }
-
-main {
-    position: relative;
-    height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-}
-
-#orb {
-    --size: 0.4;
-    width: calc(var(--size) * min(60vh, 60vw));
-    height: calc(var(--size) * min(60vh, 60vw));
-    border-radius: 50%;
-    background: radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--c, var(--hold)) 70%, white), var(--c, var(--hold)));
-    opacity: 0.9;
-    transition: background 0.8s;
-}
-
-#phase {
-    margin: 24px 0 0;
-    font-size: 28px;
-    letter-spacing: 0.08em;
-    text-transform: lowercase;
-}
-
-#stats { margin: 0; color: var(--muted); }
-
-#graph {
-    position: fixed;
-    left: 0;
-    bottom: 0;
-    width: 100%;
-    height: 120px;
-}
 
 #pair {
     position: fixed;
@@ -176,10 +138,8 @@ main {
     touch-action: none;
 }
 
-/* Drags on empty space reach the room so the lamp can move. */
-main, #graph, #pair { pointer-events: none; }
-/* The orb waits while the pairing card is up, so the lamp in the room is what you see first. */
-body:has(#pair:not([hidden])) main { visibility: hidden; }
+/* Clicks on empty space around the pairing card reach the room. */
+#pair { pointer-events: none; }
 .card { pointer-events: auto; }
 
 html:not(.file) .file-only, html.file .served-only { display: none; }
