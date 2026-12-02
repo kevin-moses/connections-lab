@@ -3,7 +3,7 @@
 export const PARAMS = [
     { group: "Signal", key: "axis", label: "Axis", kind: "select", options: ["auto", "x", "y", "z"], value: "z",
         hint: "Phone axis to read. Auto picks the one moving most." },
-    { group: "Signal", key: "invert", label: "Invert", kind: "toggle", value: true,
+    { group: "Signal", key: "invert", label: "Invert", kind: "toggle", value: false,
         hint: "Flip if inhale shows as exhale." },
     { group: "Signal", key: "smoothing", label: "Smoothing", kind: "range", min: 0.05, max: 2, step: 0.05, value: 0.6, unit: "s",
         hint: "Low-pass time constant. Higher is calmer but laggier." },
@@ -28,7 +28,7 @@ export const PARAMS = [
     { group: "Display", key: "lightEase", label: "Light easing", kind: "range", min: 0.01, max: 1, step: 0.01, value: 0.12,
         hint: "How quickly each light follows its phone's breath. Lower is smoother." },
 
-    { group: "Sync", key: "syncOffset", label: "Sync offset", kind: "range", min: 0, max: 2, step: 0.1, value: 0.8, unit: "s",
+    { group: "Sync", key: "syncOffset", label: "Sync offset", kind: "range", min: 0, max: 2, step: 0.1, value: 1.9, unit: "s",
         hint: "How far apart in time two people's breaths can be and still count as together." },
 ];
 
