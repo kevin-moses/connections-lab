@@ -39,3 +39,33 @@ export function together(trails, offsetS) {
     const [first, ...rest] = breathing;
     return rest.every((t) => Math.min(mismatch(first, t, maxLag), mismatch(t, first, maxLag)) <= MATCH_TOLERANCE);
 }
+
+const SYNC_AFTER_MS = 1000; // breaths stay together this long before the room starts to change
+const SYNC_GRACE_MS = 2000; // a slip shorter than this, such as the turn at the end of a breath, does not count
+const SYNC_RISE_MS = 20000; // the room takes this long to change all the way
+const SYNC_FALL_MS = 8000; // and this long to settle back once the breaths drift apart
+
+// Turns the tick-by-tick answer from together() into how far the room has changed. The together
+// timer keeps running through slips shorter than SYNC_GRACE_MS, and the room keeps changing
+// through them too. Only a longer slip resets the timer and lets the room settle back.
+export function createSyncTimer() {
+    let clock = 0;
+    let since = null; // when the breaths fell into step, or null while they are apart
+    let slipSince = null; // when the current slip began, or null while they are in step
+    let amount = 0; // how far the room has changed, 0..1
+    return {
+        tick(inStep) {
+            clock += TICK_MS;
+            if (inStep) {
+                since ??= clock;
+                slipSince = null;
+            } else if (since !== null) {
+                slipSince ??= clock;
+                if (clock - slipSince >= SYNC_GRACE_MS) since = slipSince = null;
+            }
+            const held = since !== null && clock - since >= SYNC_AFTER_MS;
+            amount = Math.min(Math.max(amount + (held ? TICK_MS / SYNC_RISE_MS : -TICK_MS / SYNC_FALL_MS), 0), 1);
+            return { togetherMs: since === null ? null : clock - since, slipping: slipSince !== null, amount };
+        },
+    };
+}

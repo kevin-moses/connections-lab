@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { TICK_MS, together, trailLength } from "../public/sync.js";
+import { TICK_MS, createSyncTimer, together, trailLength } from "../public/sync.js";
 
 const OFFSET = 0.8;
 const SECONDS = 60;
@@ -60,6 +60,35 @@ assert.ok(oneStill.share > 0.9, "a phone that is not breathing sits out instead 
 
 const noOffset = simulate([person(12), person(12, 0.6)], 0);
 assert.ok(noOffset.longestS < 1, `with no offset allowed, 0.6 s apart held together for ${noOffset.longestS} s`);
+
+// The timer, fed a repeating pattern of seconds in step then seconds slipping, for `seconds` in all.
+function time(inStepS, slipS, seconds = 30) {
+    const timer = createSyncTimer();
+    const period = inStepS + slipS;
+    let state;
+    let longestMs = 0;
+    let resets = 0;
+    let previous = null;
+    for (let i = 1; i <= (seconds * 1000) / TICK_MS; i++) {
+        state = timer.tick(((i * TICK_MS) / 1000) % period < inStepS);
+        if (previous !== null && state.togetherMs === null) resets++;
+        previous = state.togetherMs;
+        longestMs = Math.max(longestMs, state.togetherMs ?? 0);
+    }
+    return { ...state, longestS: longestMs / 1000, resets };
+}
+
+const shortSlips = time(3.5, 1.5);
+assert.equal(shortSlips.resets, 0, "slips shorter than the grace never reset the together timer");
+assert.ok(shortSlips.longestS > 29, `timer reached only ${shortSlips.longestS} s through short slips`);
+assert.ok(shortSlips.amount > 0.9, `room changed only ${(shortSlips.amount * 100).toFixed(0)}% through short slips`);
+
+const longSlips = time(3.5, 2.5);
+assert.ok(longSlips.resets >= 4, `slips longer than the grace reset the timer only ${longSlips.resets} times`);
+assert.ok(longSlips.longestS < 6, `timer ran ${longSlips.longestS} s across long slips`);
+
+const brief = time(0.9, 10, 10);
+assert.equal(brief.amount, 0, "under a second in step never starts changing the room");
 
 console.log("sync ok", {
     inPhase: inPhase.share.toFixed(2),
