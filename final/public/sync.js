@@ -42,7 +42,7 @@ export function together(trails, offsetS) {
 
 const SYNC_AFTER_MS = 1000; // breaths stay together this long before the room starts to change
 const SYNC_GRACE_MS = 2000; // a slip shorter than this, such as the turn at the end of a breath, does not count
-const SYNC_RISE_MS = 20000; // the room takes this long to change all the way
+const SYNC_RISE_MS = 6000; // the room takes this long to change all the way
 const SYNC_FALL_MS = 8000; // and this long to settle back once the breaths drift apart
 
 // Turns the tick-by-tick answer from together() into how far the room has changed. The together

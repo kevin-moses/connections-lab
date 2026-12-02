@@ -88,7 +88,7 @@ void stMain() {
    lamp+= pointLight(q, lp, uLamp * mix(uLightDim, uLightBright, uLightLevel[i]));
  }
  // while everyone breathes together, the cool blue room slowly turns warm amber and the smoke glows
- float sync = smoothstep(0.0, 1.0, uSync);
+ float sync = 1.0 - (1.0 - uSync) * (1.0 - uSync); // eases out, so the change shows from its first moment
  vec3 tint = mix(vec3(0.55, 0.68, 0.95), vec3(1.0, 0.6, 0.36), max(uWarmth, sync));
  vec3 col = tint * lamp * (0.12 + 0.12 * sync + dens * 1.8); // smoke catches light
  col += mix(vec3(0.002, 0.004, 0.007), vec3(0.010, 0.005, 0.002), sync) * (1.0 + dens * 4.0);
