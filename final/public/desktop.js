@@ -5,7 +5,6 @@ import { loadParams, renderControls, resetParams } from "/params.js";
 const $ = (id) => document.getElementById(id);
 const socket = io();
 const params = loadParams();
-const detector = createDetector();
 
 const PHASE_COLOR = {
     calibrating: "--hold", hold: "--hold", moving: "--hold",
@@ -25,11 +24,21 @@ const STATUS = {
 const STALE_MS = 2000;
 
 let status = "waiting";
-let lastSampleAt = 0;
-let reading = null;
+// One entry per phone, keyed by socket id, in the order the phones joined. Every phone has its own
+// detector and drives its own light. The first phone also drives the orb, the stats and the graph.
+let phones = new Map();
 let orbSize = params.orbMin;
 let history = [];
 let rate = { count: 0, since: performance.now(), hz: 0 };
+
+const newPhone = () => ({ detector: createDetector(), reading: null, lastSampleAt: 0, level: 0 });
+const firstPhone = () => phones.values().next().value;
+
+function forget(phone) {
+    phone.detector.reset();
+    phone.reading = null;
+    if (phone === firstPhone()) history = [];
+}
 
 function setStatus(next) {
     if (next === status) return;
@@ -38,11 +47,7 @@ function setStatus(next) {
     $("status").textContent = s.text;
     $("status").classList.toggle("live", s.live);
     $("pair").hidden = !s.pair;
-    if (next !== "live") {
-        detector.reset();
-        history = [];
-        reading = null;
-    }
+    if (next !== "live") for (const phone of phones.values()) forget(phone);
 }
 
 async function showPairing(code) {
@@ -50,9 +55,8 @@ async function showPairing(code) {
     const info = await fetch(`/pair/${code}`).then((r) => r.json());
     $("qr").innerHTML = info.svg;
     $("pair-url").textContent = info.url;
-    $("pair-warning").hidden = info.secure;
-    $("pair-warning").textContent =
-        "This link is plain HTTP, so the phone cannot read its motion sensor. Run `npm run cert` and restart, or open through an HTTPS tunnel.";
+    $("pair-warning").hidden = !info.warning;
+    $("pair-warning").textContent = info.warning ?? "";
 }
 
 socket.on("connect", () => {
@@ -63,17 +67,38 @@ socket.on("connect", () => {
     });
 });
 
-socket.on("peer", ({ connected }) => setStatus(connected ? "paired" : "waiting"));
+// Phones that stay keep their detector and light. When the first phone leaves, the next one takes
+// over the orb and the graph, so the old graph is cleared.
+socket.on("phones", (ids) => {
+    const before = firstPhone();
+    phones = new Map(ids.map((id) => [id, phones.get(id) ?? newPhone()]));
+    if (firstPhone() !== before) history = [];
+    if (ids.length === 0) setStatus("waiting");
+    else if (status === "waiting") setStatus("paired");
+});
 
-socket.on("samples", (samples) => {
-    lastSampleAt = performance.now();
+socket.on("samples", ({ from, samples }) => {
+    const phone = phones.get(from);
+    if (!phone) return;
+    phone.lastSampleAt = performance.now();
     setStatus("live");
     for (const sample of samples) {
-        reading = detector.push(sample, params);
-        history.push(reading);
+        phone.reading = phone.detector.push(sample, params);
+        if (phone === firstPhone()) history.push(phone.reading);
     }
     rate.count += samples.length;
 });
+
+// Each light's brightness follows its own phone's breath: 0 at the bottom of an exhale, 1 at the
+// top of an inhale. A phone that has not started, or has stopped, rests at 0, which is dim, not off.
+function updateLights(now) {
+    for (const phone of phones.values()) {
+        if (phone.reading && now - phone.lastSampleAt > STALE_MS) forget(phone);
+        const target = phone.reading ? (phone.reading.value + 1) / 2 : 0;
+        phone.level += (target - phone.level) * params.orbEase;
+    }
+    dispatchEvent(new CustomEvent("room:lights", { detail: Array.from(phones.values(), (p) => p.level) }));
+}
 
 renderControls($("controls"), params);
 $("settings-toggle").onclick = () => { $("panel").hidden = !$("panel").hidden; };
@@ -81,11 +106,13 @@ $("reset").onclick = () => { resetParams(params); renderControls($("controls"), 
 $("show-pair").onclick = () => { $("pair").hidden = !$("pair").hidden; };
 
 function frame(now) {
-    if (status === "live" && now - lastSampleAt > STALE_MS) setStatus("paired");
+    updateLights(now);
+    if (status === "live" && ![...phones.values()].some((p) => p.reading)) setStatus("paired");
     if (now - rate.since >= 1000) {
         rate = { count: 0, since: now, hz: (rate.count * 1000) / (now - rate.since) };
     }
 
+    const reading = firstPhone()?.reading ?? null;
     const value = reading?.value ?? -1;
     const target = params.orbMin + ((value + 1) / 2) * (params.orbMax - params.orbMin);
     orbSize += (target - orbSize) * params.orbEase;
@@ -98,7 +125,7 @@ function frame(now) {
 
     trimHistory();
     drawGraph();
-    if (!$("panel").hidden) drawReadout();
+    if (!$("panel").hidden) drawReadout(reading);
     requestAnimationFrame(frame);
 }
 
@@ -137,8 +164,7 @@ function drawGraph() {
     }
 }
 
-function drawReadout() {
-    const r = reading;
+function drawReadout(r) {
     $("readout").textContent = r
         ? [
             `samples   ${rate.hz.toFixed(0)} Hz`,

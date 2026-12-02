@@ -12,6 +12,8 @@ npm run dev
 
 Open `https://localhost:3000` on the computer and scan the QR code with the phone. The phone browser will warn about the self-signed cert. Accept it to continue.
 
+The cert names the computer's LAN address. When the Wi-Fi hands out a new one, phones refuse the page, and the pairing card says so. Run `npm run cert` again and restart.
+
 Opening `public/index.html` straight from disk shows the room and the command to start the server. Browsers refuse ES modules from `file://` with a CORS error, and pairing needs the server anyway.
 
 Phones only expose motion sensors over HTTPS. Without `certs/`, the server runs plain HTTP and the pairing card shows a warning. A tunnel or a deploy also works. Set `PUBLIC_URL` to its origin so the QR code points there.
@@ -36,9 +38,9 @@ Keep the service at one replica. Rooms live in server memory, so a desktop and a
 
 ## Files
 
-- `index.js` serves the pages, makes QR codes at `/pair/:code`, and pairs one desktop with one phone per 4-letter room.
+- `index.js` serves the pages, makes QR codes at `/pair/:code`, and seats one desktop and any number of phones per 4-letter room. Each phone becomes a light orbiting the oval.
 - `public/breath.js` is the pure detector. It turns `[t, x, y, z]` samples into a value in -1..1 and a phase.
 - `public/params.js` is the table of tunable parameters. The Tune panel is generated from it and saved to localStorage.
-- `public/desktop.js` draws the orb and the graph.
+- `public/desktop.js` runs one breath detector per phone. Each phone's breath sets its own light's brightness, and the first phone also drives the orb and the graph.
 - `public/room.js` draws the meditation room sketch full screen behind the page. Paste a new Shadertoy export into its `SKETCH` string to change it.
 - `public/phone/` is the installable PWA that reads the sensor.

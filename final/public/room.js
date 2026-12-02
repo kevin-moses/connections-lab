@@ -1,9 +1,11 @@
 // Draws the meditation room sketch full screen behind the page. A classic script, not a module,
 // so it still runs when index.html is opened straight from disk.
 (() => {
+    // The most phone lights the shader draws. It sizes the uniform array, so it is baked in at compile time.
+    const MAX_LIGHTS = 15;
+
     // Pasted verbatim from the Shadertoy export. Paste a new export over it to change the room.
     const SKETCH = `
-// The meditation room, from the Slow light GLSL lessons. Paste into a new Shadertoy.
 #define uTime iTime
 #define uRes iResolution.xy
 #define uTouch (iMouse.z > 0.0 ? iMouse.xy / iResolution.xy : vec2(0.5, 0.4))
@@ -37,12 +39,30 @@ float fbm(vec2 p) {
 vec3 palette(float t, vec3 a, vec3 b, vec3 c, vec3 d) {
  return a + b * cos(6.28318 * (c * t + d));
 }
+
+float ovalDistance(vec2 p, vec2 radii) {
+  vec2 stretched = vec2(p.x/radii.x, p.y/radii.y);
+  float d = length(stretched) - 1.0;
+  return d * min(radii.x, radii.y);
+}
+
+/**
+function pointLight(q: vec2, lightPos: vec2, strength: float) -> float
+    d = distance from q to lightPos
+    return strength * 0.045 / max(d, 0.003) * exp(-d * 1.5)
+**/
+float pointLight(vec2 q, vec2 lightPos, float strength) {
+  float d = distance(q, lightPos);
+  return strength * 0.045 / max(d, 0.003) * exp(-d * 1.5);
+}
 const float uSmoke = 0.4425;
 const float uLamp = 0.9600;
-const float uHaze = 0.3500;
+const float uHaze = 0.2500;
 const float uWarmth = 0.0000;
 const float uGrain = 2.1600;
 const float uDrift = 1.0900;
+const float uLightDim = 0.2000;    // a light's strength at the bottom of its phone's exhale
+const float uLightBright = 1.3000; // and at the top of the inhale
 
 void stMain() {
  vec2 p = (stCoord.xy - 0.5 * uRes) / uRes.y;
@@ -59,15 +79,21 @@ void stMain() {
  vec2 w = vec2(fbm(s + t * 0.05), fbm(s + vec2(4.1, 1.7)));
  float dens = smoothstep(0.4, 0.9, fbm(s + 1.4 * w)) * uSmoke;
 
- // 3. light: a lamp you can drag, brighter as you inhale
- vec2 lp = (uTouch - 0.5) * vec2(uRes.x / uRes.y, 1.0);
- float d = length(q - lp);
- float lamp = uLamp * (0.6 + 0.4 * b) * 0.045 / max(d, 0.003) * exp(-d * 1.5);
+ // 3. light: one per phone, orbiting the oval, brighter as that phone's person inhales
+ float offset =  6.28 / float(uLightCount);
+ float lamp = 0.0;
+ for (int i = 0; i < uLightCount; i++) {
+   float angle = uTime * 0.314 + float(i) * offset;
+   vec2 lp = vec2(cos(angle),  sin(angle)) * vec2(0.32, 0.4);
+   lamp+= pointLight(q, lp, uLamp * mix(uLightDim, uLightBright, uLightLevel[i]));
+ }
  vec3 tint = mix(vec3(0.55, 0.68, 0.95), vec3(1.0, 0.6, 0.36), uWarmth);
  vec3 col = tint * lamp * (0.12 + dens * 1.8); // smoke catches light
  col += vec3(0.002, 0.004, 0.007) * (1.0 + dens * 4.0);
 
  // 4. finish: tone map, vignette, gamma, grain
+ float oval = ovalDistance(q, vec2(0.12,0.18));
+  col *= smoothstep(0.0, 0.002, oval);
  col = 1.0 - exp(-col);
  col *= 1.0 - 0.55 * dot(p, p);
  col = pow(col, vec3(1.0 / 2.2));
@@ -92,6 +118,8 @@ precision highp float;
 uniform vec3 iResolution;
 uniform float iTime;
 uniform vec4 iMouse;
+uniform int uLightCount;
+uniform float uLightLevel[${MAX_LIGHTS}];
 out vec4 outColor;
 ${SKETCH}
 void main() { mainImage(outColor, gl_FragCoord.xy); }`;
@@ -118,6 +146,8 @@ void main() { mainImage(outColor, gl_FragCoord.xy); }`;
         resolution: gl.getUniformLocation(program, "iResolution"),
         time: gl.getUniformLocation(program, "iTime"),
         mouse: gl.getUniformLocation(program, "iMouse"),
+        lightCount: gl.getUniformLocation(program, "uLightCount"),
+        lightLevel: gl.getUniformLocation(program, "uLightLevel"),
     };
 
     // Shadertoy's iMouse: pixel position with y up, and z > 0 while a button is held.
@@ -126,6 +156,17 @@ void main() { mainImage(outColor, gl_FragCoord.xy); }`;
     canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); mouse[2] = 1; track(e); });
     canvas.addEventListener("pointermove", (e) => { if (mouse[2]) track(e); });
     for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, () => { mouse[2] = 0; });
+
+    // desktop.js sends one brightness per phone, 0 (exhaled) to 1 (inhaled), every frame. Anything
+    // past MAX_LIGHTS or outside 0..1 is cut off, since each light costs work on every pixel.
+    let lightCount = 0;
+    const lightLevels = new Float32Array(MAX_LIGHTS);
+    window.addEventListener("room:lights", (e) => {
+        const levels = Array.isArray(e.detail) ? e.detail : [];
+        lightCount = Math.min(levels.length, MAX_LIGHTS);
+        lightLevels.fill(0);
+        for (let i = 0; i < lightCount; i++) lightLevels[i] = Math.max(Math.min(Number(levels[i]) || 0, 1), 0);
+    });
 
     function frame(now) {
         const w = canvas.clientWidth;
@@ -137,6 +178,8 @@ void main() { mainImage(outColor, gl_FragCoord.xy); }`;
         gl.uniform3f(loc.resolution, w, h, 1);
         gl.uniform1f(loc.time, now / 1000);
         gl.uniform4fv(loc.mouse, mouse);
+        gl.uniform1i(loc.lightCount, lightCount);
+        gl.uniform1fv(loc.lightLevel, lightLevels);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         requestAnimationFrame(frame);
     }

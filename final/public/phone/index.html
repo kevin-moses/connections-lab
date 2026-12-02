@@ -37,6 +37,8 @@
     <p id="peer"></p>
 
     <script src="/socket.io/socket.io.js"></script>
-    <script type="module" src="/phone/phone.js"></script>
+    <!-- A classic script, not a module: module scripts load in CORS mode, and a phone that only
+         half-trusts the self-signed cert reports the failure as a CORS error and runs nothing. -->
+    <script src="/phone/phone.js"></script>
 </body>
 </html>
