@@ -27,6 +27,9 @@ export const PARAMS = [
 
     { group: "Display", key: "lightEase", label: "Light easing", kind: "range", min: 0.01, max: 1, step: 0.01, value: 0.12,
         hint: "How quickly each light follows its phone's breath. Lower is smoother." },
+
+    { group: "Sync", key: "syncOffset", label: "Sync offset", kind: "range", min: 0, max: 2, step: 0.1, value: 0.8, unit: "s",
+        hint: "How far apart in time two people's breaths can be and still count as together." },
 ];
 
 const STORAGE_KEY = "breath.params.v1";

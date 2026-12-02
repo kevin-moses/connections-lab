@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
-    "check": "node scripts/check-detector.js",
+    "check": "node scripts/check-detector.js && node scripts/check-sync.js",
     "cert": "sh scripts/make-cert.sh",
     "icons": "node scripts/make-icons.js"
   },

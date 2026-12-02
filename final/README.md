@@ -22,7 +22,7 @@ Phones only expose motion sensors over HTTPS. Without `certs/`, the server runs 
 
 Open `/phone/?sim&room=CODE` in another browser window, optionally with `&bpm=15&tilt=0.8`. It streams a synthetic breathing signal through the same socket path. Keep that window visible, because browsers throttle timers in background tabs.
 
-`npm run check` runs the detector against synthetic signals: 12 and 20 bpm, noise only, and inverted.
+`npm run check` runs the detector against synthetic signals: 12 and 20 bpm, noise only, and inverted. It also runs the sync check against breaths in step, within the offset, too far apart, opposite, and at different paces.
 
 ## Deploy on Railway
 
@@ -40,6 +40,7 @@ Keep the service at one replica. Rooms live in server memory, so a desktop and a
 
 - `index.js` serves the pages, makes QR codes at `/pair/:code`, and seats one desktop and any number of phones per 4-letter room. Each phone becomes a light orbiting the oval.
 - `public/breath.js` is the pure detector. It turns `[t, x, y, z]` samples into a value in -1..1 and a phase.
+- `public/sync.js` decides whether everyone breathing is in step, allowing their breaths to be up to the Tune panel's Sync offset apart. After a second in step, the room slowly turns from cool blue to warm amber, and it settles back when the breaths drift apart.
 - `public/params.js` is the table of tunable parameters. The Tune panel is generated from it and saved to localStorage.
 - `public/desktop.js` runs one breath detector per phone. Each phone's breath sets its own light's brightness. The Tune panel's readout shows the first phone.
 - `public/room.js` draws the meditation room sketch full screen behind the page. Paste a new Shadertoy export into its `SKETCH` string to change it.

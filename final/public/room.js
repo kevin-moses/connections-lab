@@ -87,9 +87,11 @@ void stMain() {
    vec2 lp = vec2(cos(angle),  sin(angle)) * vec2(0.32, 0.4);
    lamp+= pointLight(q, lp, uLamp * mix(uLightDim, uLightBright, uLightLevel[i]));
  }
- vec3 tint = mix(vec3(0.55, 0.68, 0.95), vec3(1.0, 0.6, 0.36), uWarmth);
- vec3 col = tint * lamp * (0.12 + dens * 1.8); // smoke catches light
- col += vec3(0.002, 0.004, 0.007) * (1.0 + dens * 4.0);
+ // while everyone breathes together, the cool blue room slowly turns warm amber and the smoke glows
+ float sync = smoothstep(0.0, 1.0, uSync);
+ vec3 tint = mix(vec3(0.55, 0.68, 0.95), vec3(1.0, 0.6, 0.36), max(uWarmth, sync));
+ vec3 col = tint * lamp * (0.12 + 0.12 * sync + dens * 1.8); // smoke catches light
+ col += mix(vec3(0.002, 0.004, 0.007), vec3(0.010, 0.005, 0.002), sync) * (1.0 + dens * 4.0);
 
  // 4. finish: tone map, vignette, gamma, grain
  float oval = ovalDistance(q, vec2(0.12,0.18));
@@ -120,6 +122,7 @@ uniform float iTime;
 uniform vec4 iMouse;
 uniform int uLightCount;
 uniform float uLightLevel[${MAX_LIGHTS}];
+uniform float uSync;
 out vec4 outColor;
 ${SKETCH}
 void main() { mainImage(outColor, gl_FragCoord.xy); }`;
@@ -148,6 +151,7 @@ void main() { mainImage(outColor, gl_FragCoord.xy); }`;
         mouse: gl.getUniformLocation(program, "iMouse"),
         lightCount: gl.getUniformLocation(program, "uLightCount"),
         lightLevel: gl.getUniformLocation(program, "uLightLevel"),
+        sync: gl.getUniformLocation(program, "uSync"),
     };
 
     // Shadertoy's iMouse: pixel position with y up, and z > 0 while a button is held.
@@ -168,6 +172,10 @@ void main() { mainImage(outColor, gl_FragCoord.xy); }`;
         for (let i = 0; i < lightCount; i++) lightLevels[i] = Math.max(Math.min(Number(levels[i]) || 0, 1), 0);
     });
 
+    // How far the room has changed because everyone is breathing together, 0..1, from desktop.js.
+    let sync = 0;
+    window.addEventListener("room:sync", (e) => { sync = Math.max(Math.min(Number(e.detail) || 0, 1), 0); });
+
     function frame(now) {
         const w = canvas.clientWidth;
         const h = canvas.clientHeight;
@@ -180,6 +188,7 @@ void main() { mainImage(outColor, gl_FragCoord.xy); }`;
         gl.uniform4fv(loc.mouse, mouse);
         gl.uniform1i(loc.lightCount, lightCount);
         gl.uniform1fv(loc.lightLevel, lightLevels);
+        gl.uniform1f(loc.sync, sync);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         requestAnimationFrame(frame);
     }
