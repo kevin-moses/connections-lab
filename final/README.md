@@ -24,6 +24,10 @@ Open `/phone/?sim&room=CODE` in another browser window, optionally with `&bpm=15
 
 `npm run check` runs the detector against synthetic signals: 12 and 20 bpm, noise only, and inverted. It also runs the sync check against breaths in step, within the offset, too far apart, opposite, and at different paces.
 
+## Lab
+
+`/lab.html` is a sandbox for trying new looks without phones. Each light breathes on a synthetic sine wave. **Gallery** shows every preset side by side, and clicking one opens it with the Tune panel. The panel covers orbit paths (shared ellipse, nested rings, near-parabolic comets, spirograph, weave, plus tilt into depth), per-light color, size and glow, and colored smoke rising off the oval. **Copy settings** puts the changed values on the clipboard as JSON. The page needs no server, so `python3 -m http.server 8123 --directory public` also works.
+
 ## Deploy on Railway
 
 Railway terminates HTTPS and forwards plain HTTP to `$PORT`, so no cert is needed there. `certs/` is gitignored and never ships. The server trusts the proxy's `X-Forwarded-Proto`, so the QR code points at the public `https://` domain on its own.
@@ -47,3 +51,4 @@ Keep the service at one replica. Rooms live in server memory, so a desktop and a
 - `public/desktop.js` runs one breath detector per phone. Each phone's breath sets its own light's brightness. The Tune panel's readout shows the first phone.
 - `public/room.js` draws the meditation room sketch full screen behind the page. Paste a new Shadertoy export into its `SKETCH` string to change it.
 - `public/phone/` is the installable PWA that reads the sensor.
+- `public/lab.html`, `lab.js` and `lab.css` are the look sandbox. Its shader is a fork of `room.js`.
