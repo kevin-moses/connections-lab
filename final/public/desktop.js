@@ -1,7 +1,7 @@
 import { io } from "/socket.io/socket.io.esm.min.js";
 import { createDetector } from "/breath.js";
 import { loadParams, renderControls, resetParams } from "/params.js";
-import { TICK_MS, createSyncTimer, together, trailLength } from "/sync.js";
+import { TICK_MS, createSyncTimer, inStep, measure, trailLength } from "/sync.js";
 
 const $ = (id) => document.getElementById(id);
 const socket = io();
@@ -17,7 +17,8 @@ const STALE_MS = 2000;
 
 let status = "waiting";
 const syncTimer = createSyncTimer();
-let sync = { togetherMs: null, slipping: false, amount: 0 };
+let sync = { togetherMs: null, slipping: false, held: false, amount: 0 };
+let syncMeasure = { breathing: 0, apart: 0, match: 0 };
 let lastTick = performance.now();
 // One entry per phone, keyed by socket id, in the order the phones joined. Every phone has its own
 // detector and drives its own light. The Tune panel's readout shows the first phone.
@@ -103,15 +104,17 @@ function updateSync(now) {
     if (now - lastTick > 1000) lastTick = now - TICK_MS; // the tab was hidden, so skip the gap
     while (now - lastTick >= TICK_MS) {
         lastTick += TICK_MS;
-        const keep = trailLength(params.syncOffset);
+        const keep = trailLength(params);
         for (const phone of phones.values()) {
             if (!phone.reading) continue;
             phone.trail.push(phone.level);
             if (phone.trail.length > keep) phone.trail.splice(0, phone.trail.length - keep);
         }
-        sync = syncTimer.tick(together(Array.from(phones.values(), (p) => p.trail), params.syncOffset));
+        syncMeasure = measure(Array.from(phones.values(), (p) => p.trail), params);
+        sync = syncTimer.tick(inStep(syncMeasure, params), params);
     }
     dispatchEvent(new CustomEvent("room:sync", { detail: sync.amount }));
+    dispatchEvent(new CustomEvent("room:held", { detail: sync.held }));
 }
 
 function frame(now) {
@@ -140,6 +143,9 @@ function drawReadout(r) {
             `breaths   ${r.breaths ?? 0}`,
             `together  ${sync.togetherMs === null ? "no" : `${(sync.togetherMs / 1000).toFixed(1)} s${sync.slipping ? " (slipping)" : ""}`}`,
             `room      ${(sync.amount * 100).toFixed(0)}% changed`,
+            `breathing ${syncMeasure.breathing} of ${phones.size} phones`,
+            `apart     ${syncMeasure.breathing < 2 ? "--" : `${syncMeasure.apart.toFixed(2)} (max ${params.syncApart})`}`,
+            `match     ${syncMeasure.breathing < 2 ? "--" : `${syncMeasure.match.toFixed(2)} (max ${params.syncMatch})`}`,
         ].join("\n")
         : "no samples yet";
 }

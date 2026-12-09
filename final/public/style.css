@@ -130,6 +130,56 @@ button {
 
 .actions { display: flex; gap: 8px; }
 
+/* The look's controls (look-controls.js), in the lab's panel and the room's Tune panel. */
+.look-controls details { border-top: 1px solid var(--line); padding: 4px 0; }
+.look-controls summary {
+    cursor: pointer;
+    padding: 6px 0;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+}
+.look-controls summary:hover { color: var(--fg); }
+
+.row.color { grid-template-columns: 110px 1fr 64px; }
+.row input[type="color"] {
+    width: 100%;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: none;
+}
+.row[hidden] { display: none; }
+
+.row.wheel { grid-template-columns: 110px 1fr; }
+.cycle-wheel {
+    position: relative;
+    width: 120px;
+    height: 120px;
+    margin: 6px auto;
+    border-radius: 50%;
+    -webkit-mask: radial-gradient(circle, transparent 38px, #000 39px);
+    mask: radial-gradient(circle, transparent 38px, #000 39px);
+}
+.wheel-dot {
+    position: absolute;
+    inset: 0;
+}
+.wheel-dot::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 50%;
+    width: 14px;
+    height: 14px;
+    margin-left: -7px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid #0f1216;
+}
+
 /* First in the body and positioned, so everything after it paints on top. */
 #room {
     position: fixed;
@@ -144,3 +194,42 @@ button {
 .card { pointer-events: auto; }
 
 html:not(.file) .file-only, html.file .served-only { display: none; }
+
+/* The 4-7-8 breathing guide, centred along the bottom, above the room and below the panels. */
+#guide {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 7vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    color: #fff;
+    text-shadow: 0 0 18px rgba(0, 0, 0, 0.8);
+    pointer-events: none;
+    z-index: 1;
+    transition: opacity 1.2s ease;
+}
+/* Only once everyone is in the room: not while the pairing card shows. */
+#pair:not([hidden]) ~ #guide { opacity: 0; }
+
+#guide-word {
+    font-size: clamp(12px, 1.5vw, 22px);
+    font-weight: 400;
+    letter-spacing: 0.14em;
+    min-height: 1.4em; /* keeps the count from jumping up during the blank pause */
+}
+#guide-count {
+    min-height: 1.4em;
+    font-size: clamp(14px, 1.3vw, 20px);
+    letter-spacing: 0.2em;
+    opacity: 0.7;
+}
+#guide-word, #guide-count { transition: opacity 300ms ease; }
+/* One dot per second of the step. All of them are in place from the start, unseen, and each
+   fades in as its second arrives, so none of them move. */
+#guide-count .dot { opacity: 0; transition: opacity 400ms ease-out; }
+#guide-count .dot.on { opacity: 1; }
+#guide-count .dot + .dot { margin-left: 0.6em; }
+#guide .out { opacity: 0; }
