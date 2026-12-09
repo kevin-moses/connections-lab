@@ -11,7 +11,8 @@
     "dev": "node --watch index.js",
     "check": "node scripts/check-detector.js && node scripts/check-sync.js",
     "cert": "sh scripts/make-cert.sh",
-    "icons": "node scripts/make-icons.js"
+    "icons": "node scripts/make-icons.js",
+    "lab": "node -e \"import('express').then(({default:e})=>e().use(e.static('public')).listen(8124,()=>console.log('lab at http://localhost:8124/lab.html')))\""
   },
   "dependencies": {
     "express": "^5.3.0",

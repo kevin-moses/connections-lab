@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Breathe lab</title>
+    <link rel="icon" href="phone/icon-192.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="lab.css">
+</head>
+<body>
+    <canvas id="room"></canvas>
+    <canvas id="paths"></canvas>
+    <div id="gallery" hidden></div>
+
+    <header id="bar">
+        <button id="view" type="button" title="G">Gallery</button>
+        <select id="preset" title="← →"></select>
+        <button id="tour" type="button" title="Space">Tour</button>
+        <button id="panel-toggle" type="button" title="H">Tune</button>
+    </header>
+
+    <aside id="lab-panel">
+        <p id="blurb"></p>
+        <div id="lab-controls"></div>
+        <div class="actions">
+            <button id="copy-room" type="button" title="Copies a whole look.js: paste it over public/look.js">Copy for room</button>
+            <button id="copy" type="button">Copy settings</button>
+            <button id="paste" type="button">Paste</button>
+            <button id="lab-reset" type="button">Reset to preset</button>
+        </div>
+        <p class="keys">G gallery · ← → presets · Space tour · H hide panel</p>
+    </aside>
+
+    <script src="look.js"></script>
+    <script src="scene.js"></script>
+    <script src="look-controls.js"></script>
+    <script src="lab.js"></script>
+</body>
+</html>

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { TICK_MS, createSyncTimer, together, trailLength } from "../public/sync.js";
+import { SYNC_DEFAULTS, TICK_MS, createSyncTimer, together, trailLength } from "../public/sync.js";
 
 const OFFSET = 0.8;
-const SECONDS = 60;
+const SECONDS = 90;
 
 function rng(seed) {
     return () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32) - 0.5;
@@ -15,6 +15,7 @@ const level = (bpm, lagS, noise) => (t) => 0.5 + 0.5 * Math.sin((2 * Math.PI * b
 // often the room counted as together and the longest unbroken run in seconds.
 function simulate(people, offset = OFFSET) {
     const rand = rng(3);
+    const settings = { ...SYNC_DEFAULTS, syncOffset: offset };
     const trails = people.map(() => []);
     let hits = 0;
     let run = 0;
@@ -24,9 +25,9 @@ function simulate(people, offset = OFFSET) {
         const t = (i * TICK_MS) / 1000;
         people.forEach((person, k) => {
             trails[k].push(person(t, () => rand() * 0.06));
-            if (trails[k].length > trailLength(offset)) trails[k].shift();
+            if (trails[k].length > trailLength(settings)) trails[k].shift();
         });
-        const inStep = together(trails, offset);
+        const inStep = together(trails, settings);
         hits += inStep;
         run = inStep ? run + 1 : 0;
         longest = Math.max(longest, run);
@@ -43,8 +44,23 @@ assert.ok(inPhase.share > 0.9, `in phase counted together only ${(inPhase.share 
 const withinOffset = simulate([person(12), person(12, 0.6), person(12, -0.3)]);
 assert.ok(withinOffset.share > 0.9, `breaths 0.6 s apart counted together only ${(withinOffset.share * 100).toFixed(0)}%`);
 
-const tooFarApart = simulate([person(12), person(12, 1.6)]);
-assert.ok(tooFarApart.longestS < 1, `breaths 1.6 s apart held together for ${tooFarApart.longestS} s`);
+const tooFarApart = simulate([person(12), person(12, 2)]);
+assert.ok(tooFarApart.longestS < 1, `breaths 2 s apart held together for ${tooFarApart.longestS} s`);
+
+// A little more than the offset apart is close enough now.
+const justPastOffset = simulate([person(12), person(12, 1.2)]);
+assert.ok(justPastOffset.share > 0.85, `breaths 1.2 s apart counted together only ${(justPastOffset.share * 100).toFixed(0)}%`);
+
+// The 4-7-8 guide's pace is slow: about 3 breaths a minute.
+const slowInStep = simulate([person(3.2), person(3.2, 1)]);
+assert.ok(slowInStep.share > 0.85, `slow breaths in step counted together only ${(slowInStep.share * 100).toFixed(0)}%`);
+
+const slowOpposite = simulate([person(3.2), person(3.2, 9.4)]);
+assert.ok(slowOpposite.longestS < 1, `opposite slow breaths held together for ${slowOpposite.longestS} s`);
+
+// At 12 bpm the room's 1.9 s offset is almost half a breath, so only the cap stops opposite breaths matching.
+const oppositeWideOffset = simulate([person(12), person(12, 2.5)], 1.9);
+assert.ok(oppositeWideOffset.longestS < 1, `with a 1.9 s offset, opposite breaths held together for ${oppositeWideOffset.longestS} s`);
 
 const opposite = simulate([person(12), person(12, 2.5)]);
 assert.ok(opposite.longestS < 1, `opposite breaths held together for ${opposite.longestS} s`);
@@ -58,8 +74,8 @@ assert.equal(alone.share, 0, "one person is never together with nobody");
 const oneStill = simulate([person(12), person(12, 0.2), still()]);
 assert.ok(oneStill.share > 0.9, "a phone that is not breathing sits out instead of breaking the sync");
 
-const noOffset = simulate([person(12), person(12, 0.6)], 0);
-assert.ok(noOffset.longestS < 1, `with no offset allowed, 0.6 s apart held together for ${noOffset.longestS} s`);
+const noOffset = simulate([person(12), person(12, 1.2)], 0);
+assert.ok(noOffset.longestS < 1, `with no offset allowed, 1.2 s apart held together for ${noOffset.longestS} s`);
 
 // The timer, fed a repeating pattern of seconds in step then seconds slipping, for `seconds` in all.
 function time(inStepS, slipS, seconds = 30) {
@@ -78,14 +94,14 @@ function time(inStepS, slipS, seconds = 30) {
     return { ...state, longestS: longestMs / 1000, resets };
 }
 
-const shortSlips = time(3.5, 1.5);
+const shortSlips = time(3.5, 3.5);
 assert.equal(shortSlips.resets, 0, "slips shorter than the grace never reset the together timer");
 assert.ok(shortSlips.longestS > 29, `timer reached only ${shortSlips.longestS} s through short slips`);
 assert.ok(shortSlips.amount > 0.9, `room changed only ${(shortSlips.amount * 100).toFixed(0)}% through short slips`);
 
-const longSlips = time(3.5, 2.5);
-assert.ok(longSlips.resets >= 4, `slips longer than the grace reset the timer only ${longSlips.resets} times`);
-assert.ok(longSlips.longestS < 6, `timer ran ${longSlips.longestS} s across long slips`);
+const longSlips = time(3.5, 4.5);
+assert.ok(longSlips.resets >= 3, `slips longer than the grace reset the timer only ${longSlips.resets} times`);
+assert.ok(longSlips.longestS < 8, `timer ran ${longSlips.longestS} s across long slips`);
 
 const brief = time(0.9, 10, 10);
 assert.equal(brief.amount, 0, "under a second in step never starts changing the room");

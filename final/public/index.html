@@ -35,6 +35,11 @@
         </div>
     </section>
 
+    <div id="guide" aria-live="polite">
+        <span id="guide-word">breathe in</span>
+        <span id="guide-count" aria-hidden="true"></span>
+    </div>
+
     <aside id="panel" hidden>
         <div id="controls"></div>
         <pre id="readout"></pre>
@@ -42,9 +47,19 @@
             <button id="reset" type="button">Reset defaults</button>
             <button id="show-pair" type="button">Show pairing</button>
         </div>
+        <h3>Look</h3>
+        <div id="look-controls"></div>
+        <div class="actions">
+            <button id="copy-room" type="button" title="Copies a whole look.js: paste it over public/look.js">Copy for room</button>
+            <button id="look-reset" type="button" title="Back to what look.js says">Reset look</button>
+        </div>
     </aside>
 
+    <script src="look.js"></script>
+    <script src="scene.js"></script>
+    <script src="look-controls.js"></script>
     <script src="room.js"></script>
+    <script src="guide.js"></script>
     <script>
         // Opened as a file, the browser blocks module scripts under CORS (origin null), and pairing
         // needs the server anyway, so the card shows how to start it instead.
