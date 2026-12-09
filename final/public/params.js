@@ -1,3 +1,5 @@
+import { SOUND_DEFAULTS as SD } from "./sound.js"; // relative, so check-detector.js can load this in Node
+
 // Every tweakable knob lives in this table. The settings panel is generated from it,
 // so adding a row here is all it takes to expose a new slider.
 export const PARAMS = [
@@ -48,6 +50,35 @@ export const PARAMS = [
         hint: "How long the room takes to turn fully amber once together." },
     { group: "Sync", key: "syncFall", label: "Cool down", kind: "range", min: 1, max: 30, step: 1, value: 8, unit: "s",
         hint: "How long the room takes to settle back once apart." },
+
+    // Sound: what the headphones hear (sound.js maps the room to it, audio.js plays it). Changes are
+    // heard within a tenth of a second.
+    { group: "Sound", key: "soundVolume", label: "Volume", kind: "range", min: -40, max: 0, step: 1, value: SD.soundVolume, unit: "dB",
+        hint: "The whole mix. A limiter keeps the loudest peaks under -3 dB." },
+    { group: "Sound", key: "soundIdle", label: "Idle level", kind: "range", min: 0, max: 1, step: 0.05, value: SD.soundIdle,
+        hint: "Share of the volume left playing while no phone is connected. 0 is silence." },
+    { group: "Sound", key: "soundPad", label: "Pad", kind: "select", options: ["saws", "noise", "both"], value: "saws",
+        hint: "What the low-pass filter shapes: detuned saws an octave under the carrier, pink noise, or both." },
+    { group: "Sound", key: "soundCutoffMin", label: "Cutoff exhaled", kind: "range", min: 40, max: 2000, step: 10, value: SD.soundCutoffMin, unit: "Hz",
+        hint: "Where the low-pass filter closes at the bottom of the room's breath." },
+    { group: "Sound", key: "soundCutoffMax", label: "Cutoff inhaled", kind: "range", min: 200, max: 8000, step: 50, value: SD.soundCutoffMax, unit: "Hz",
+        hint: "Where the low-pass filter opens at the top of the room's breath." },
+    { group: "Sound", key: "soundQRest", label: "Resonance apart", kind: "range", min: 0.5, max: 12, step: 0.1, value: SD.soundQRest,
+        hint: "The filter's ring while the room is apart." },
+    { group: "Sound", key: "soundQHeld", label: "Resonance together", kind: "range", min: 0.5, max: 12, step: 0.1, value: SD.soundQHeld,
+        hint: "The filter's ring while the room counts as breathing together." },
+    { group: "Sound", key: "soundCarrierRest", label: "Carrier bare", kind: "range", min: 40, max: 400, step: 1, value: SD.soundCarrierRest, unit: "Hz",
+        hint: "The left ear's tone before any smoke ring stages in. The right ear's sits the beat above it, and the pad an octave below." },
+    { group: "Sound", key: "soundCarrierStep", label: "Carrier per ring", kind: "range", min: 0, max: 150, step: 1, value: SD.soundCarrierStep, unit: "Hz",
+        hint: "How far the carrier climbs as each smoke ring fades in: inner, middle, outer. It slides back as they clear." },
+    { group: "Sound", key: "soundBeatRest", label: "Beat apart", kind: "range", min: 0.5, max: 12, step: 0.1, value: SD.soundBeatRest, unit: "Hz",
+        hint: "Binaural beat while the room is apart. Delta is 0.5 to 4 Hz." },
+    { group: "Sound", key: "soundBeatSynced", label: "Beat together", kind: "range", min: 0.5, max: 12, step: 0.1, value: SD.soundBeatSynced, unit: "Hz",
+        hint: "Binaural beat once the room is fully in step. It glides there as the room changes." },
+    { group: "Sound", key: "soundBinauralRest", label: "Binaural apart", kind: "range", min: 0, max: 1, step: 0.01, value: SD.soundBinauralRest,
+        hint: "The binaural layer's level while the room is apart." },
+    { group: "Sound", key: "soundBinauralSynced", label: "Binaural together", kind: "range", min: 0, max: 1, step: 0.01, value: SD.soundBinauralSynced,
+        hint: "The binaural layer's level once the room is fully in step." },
 ];
 
 const STORAGE_KEY = "breath.params.v1";
@@ -93,11 +124,13 @@ const CONTROLS = {
     },
 };
 
-export function renderControls(container, params, onChange) {
+// groups: only these groups' rows, as the lab does for Sound. Every group by default.
+export function renderControls(container, params, onChange, { groups } = {}) {
     container.replaceChildren();
     const onInput = () => { saveParams(params); onChange?.(); };
     let group = null;
     for (const def of PARAMS) {
+        if (groups && !groups.includes(def.group)) continue;
         if (def.group !== group) {
             group = def.group;
             container.append(el("h3", { textContent: group }));

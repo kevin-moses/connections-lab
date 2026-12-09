@@ -9,16 +9,17 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
-    "check": "node scripts/check-detector.js && node scripts/check-sync.js",
+    "check": "node scripts/check-detector.js && node scripts/check-sync.js && node scripts/check-sound.js",
     "cert": "sh scripts/make-cert.sh",
     "icons": "node scripts/make-icons.js",
-    "lab": "node -e \"import('express').then(({default:e})=>e().use(e.static('public')).listen(8124,()=>console.log('lab at http://localhost:8124/lab.html')))\""
+    "lab": "node -e \"import('express').then(({default:e})=>e().use(e.static('public')).use('/vendor/tone',e.static('node_modules/tone/build')).listen(8124,()=>console.log('lab at http://localhost:8124/lab.html')))\""
   },
   "dependencies": {
     "express": "^5.3.0",
     "leaflet": "^1.9.4",
     "qrcode": "^1.5.4",
-    "socket.io": "^4.8.4"
+    "socket.io": "^4.8.4",
+    "tone": "^15.1.22"
   },
   "engines": {
     "node": ">=22"

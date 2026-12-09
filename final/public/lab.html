@@ -21,10 +21,17 @@
         <select id="preset" title="← →"></select>
         <button id="tour" type="button" title="Space">Tour</button>
         <button id="panel-toggle" type="button" title="H">Tune</button>
+        <button id="sound" type="button" title="S · wear headphones: the beat is binaural">Sound</button>
     </header>
 
     <aside id="lab-panel">
         <p id="blurb"></p>
+        <details id="lab-sound">
+            <summary>Sound</summary>
+            <p class="note">The room's sound, from the simulated people: the low-pass filter follows their average breath (try Out of step at 0), and Room sync slows the binaural beat and brings it up. These settings are the room's Tune panel Sound settings, kept in this browser.</p>
+            <pre id="lab-sound-readout"></pre>
+            <div id="lab-sound-controls"></div>
+        </details>
         <div id="lab-controls"></div>
         <div class="actions">
             <button id="copy-room" type="button" title="Copies a whole look.js: paste it over public/look.js">Copy for room</button>
@@ -32,12 +39,24 @@
             <button id="paste" type="button">Paste</button>
             <button id="lab-reset" type="button">Reset to preset</button>
         </div>
-        <p class="keys">G gallery · ← → presets · Space tour · H hide panel</p>
+        <p class="keys">G gallery · ← → presets · Space tour · H hide panel · S sound</p>
     </aside>
 
     <script src="look.js"></script>
     <script src="scene.js"></script>
     <script src="look-controls.js"></script>
     <script src="lab.js"></script>
+    <script>
+        // The sound needs Tone.js (window.Tone) and module scripts, so it only runs when served. The
+        // node server serves Tone.js at /vendor/tone; a plain file server (python3 -m http.server)
+        // does not, so the pinned copy on jsDelivr stands in.
+        if (location.protocol !== "file:") {
+            const load = (src) => new Promise((done, fail) => document.head.append(Object.assign(document.createElement("script"), { src, onload: done, onerror: fail })));
+            load("/vendor/tone/Tone.js")
+                .catch(() => load("https://cdn.jsdelivr.net/npm/tone@15.1.22/build/Tone.js"))
+                .catch(() => console.warn("lab: Tone.js did not load, so there is no sound"))
+                .then(() => import("/lab-sound.js"));
+        }
+    </script>
 </body>
 </html>

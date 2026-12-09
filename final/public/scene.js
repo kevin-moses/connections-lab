@@ -360,12 +360,18 @@ window.Breathe = (() => {
     }
     const simulatedLevels = (p, t) => Array.from({ length: Math.min(Math.round(p.count), MAX_LIGHTS) }, (_, i) => breathLevel(p, i, t));
 
+    // How far each ring has faded in after the room has breathed together for held seconds, 0..1:
+    // [inner, middle, outer]. Each takes stageSeconds and starts once the one before is full. The
+    // room's sound (sound.js) raises its carrier with these, whether or not the smoke is staged.
+    const stageProgress = (p, held) =>
+        [0, 1, 2].map((k) => Math.min(Math.max((held - k * p.stageSeconds) / p.stageSeconds, 0), 1));
+
     // How much of each smoke shows after the room has breathed together for held seconds. With
     // staging off, every smoke shows its own Amount.
     function stageAmounts(p, held) {
         if (!p.stages) return { inner: p.inner, middle: p.middle, smoke: p.smoke };
-        const ramp = (k) => Math.min(Math.max((held - k * p.stageSeconds) / p.stageSeconds, 0), 1);
-        return { inner: p.stageInner * ramp(0), middle: p.middle * ramp(1), smoke: p.smoke * ramp(2) };
+        const [inner, middle, outer] = stageProgress(p, held);
+        return { inner: p.stageInner * inner, middle: p.middle * middle, smoke: p.smoke * outer };
     }
     // Seconds of held sync it takes for every ring to be full.
     const stageEnd = (p) => p.stageSeconds * 3;
@@ -653,5 +659,5 @@ void main() {
     }
 
     return { MAX_LIGHTS, OVAL, TAU, PARAMS, DEFAULTS, CYCLES, withDefaults, breathLevel, simulatedLevels, scene,
-        cyclePosition, stageAmounts, stageEnd, createRenderer };
+        cyclePosition, stageProgress, stageAmounts, stageEnd, createRenderer };
 })();

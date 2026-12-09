@@ -6,7 +6,7 @@
 // room's clock. The Look section of the Tune panel changes the look live; to keep a change, press
 // "Copy for room" there (or in the lab) and paste over look.js.
 (() => {
-    const { MAX_LIGHTS, withDefaults, stageEnd, createRenderer } = window.Breathe;
+    const { MAX_LIGHTS, withDefaults, stageProgress, stageEnd, createRenderer } = window.Breathe;
     const { LookControls } = window;
 
     // Tune panel edits are kept in this browser across reloads, but only while look.js still says
@@ -99,6 +99,8 @@
         const dt = Math.min(frameMs / 1000, 0.25); // a hidden tab does not jump the stages
         last = now;
         staged = Math.min(Math.max(staged + (held ? dt : -dt * look.stageFall), 0), stageEnd(look));
+        // How far each smoke ring has come in, for the sound (audio.js), which steps its carrier up a ring at a time.
+        dispatchEvent(new CustomEvent("room:stages", { detail: stageProgress(look, staged) }));
         const t = (now - start) / 1000;
         draw(look, t, { w, h, levels, sync, held: staged });
         if (lookControls && !panel.hidden) LookControls.updateWheels(lookControls, look, t);

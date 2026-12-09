@@ -24,6 +24,7 @@
             <div class="served-only">
                 <p>Scan the QR code to sync</p>
                 <div id="qr"></div>
+                <button id="sound" type="button" title="Wear headphones: the beat is binaural, a different tone in each ear">Turn on sound</button>
                 <p id="code">····</p>
                 <p id="pair-url"></p>
                 <p id="pair-warning" hidden></p>
@@ -64,7 +65,12 @@
         // Opened as a file, the browser blocks module scripts under CORS (origin null), and pairing
         // needs the server anyway, so the card shows how to start it instead.
         if (location.protocol === "file:") document.documentElement.classList.add("file");
-        else import("/desktop.js");
+        else {
+            // Tone.js (window.Tone) loads first: desktop.js builds the room's sound with it.
+            const tone = Object.assign(document.createElement("script"), { src: "/vendor/tone/Tone.js" });
+            tone.onload = tone.onerror = () => import("/desktop.js");
+            document.head.append(tone);
+        }
     </script>
 </body>
 </html>
