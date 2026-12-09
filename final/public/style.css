@@ -69,13 +69,11 @@ button {
 .card h1 { margin: 0 0 4px; font-weight: 500; }
 .card p { margin: 8px 0; }
 
+/* The oval QR code (oval-qr.js): 2:3, like the room's oval. Its code is about 70% of its width. */
 #qr {
-    width: 220px;
-    height: 220px;
+    height: min(360px, 42vh); /* short screens shrink it rather than push the card off screen */
+    aspect-ratio: 2 / 3;
     margin: 16px auto;
-    background: white;
-    border-radius: 8px;
-    padding: 8px;
 }
 #qr svg { width: 100%; height: 100%; display: block; }
 

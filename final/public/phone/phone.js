@@ -1,5 +1,9 @@
 const $ = (id) => document.getElementById(id);
-const socket = io();
+// io comes from /socket.io/socket.io.js. If the phone could not reach the server, that script never
+// loaded (the service worker may still have served this page from its cache), so there is no socket
+// and the phone says what to check instead of stopping silently.
+const socket = typeof io === "function" ? io() : null;
+const CONNECT_WAIT_MS = 6000;
 const query = new URLSearchParams(location.search);
 const simulate = query.has("sim");
 
@@ -9,11 +13,16 @@ const LEVEL_RANGE = 0.2;
 
 // One view per step of the phone's flow. render() is the only thing that touches the DOM layout.
 const VIEWS = {
-    code: { title: "Pair with the screen", message: "Type the 4-letter code shown on the screen.", show: ["code-form"] },
+    code: { title: "Pair with the screen", message: "Type the four-letter word shown on the screen.", show: ["code-form"] },
     joining: { title: "Pairing…", message: "", show: [] },
     ready: { title: "Paired", message: "Sit upright. Hold the phone flat against your chest, screen out, top pointing up. Then press Start.", show: ["start"] },
     streaming: { title: "Breathe normally", message: "Keep the phone still against your chest. The screen stays awake while this runs.", show: ["level", "stop"] },
     blocked: { title: "No motion sensor", message: "", show: ["start"] },
+    unreachable: {
+        title: "Can't reach the screen",
+        message: `This phone can't reach the computer at ${location.host}. Check that the phone is on the same Wi-Fi as the computer and the server is running. If you opened this from the home screen, scan the QR code again in the browser instead and accept the certificate warning.`,
+        show: ["retry"],
+    },
 };
 
 let code = (query.get("room") || localStorage.getItem("breath.room") || "").toUpperCase();
@@ -28,7 +37,7 @@ function render(next, message) {
     const v = VIEWS[next];
     $("title").textContent = v.title;
     $("message").textContent = message ?? v.message;
-    for (const id of ["code-form", "start", "level", "stop"]) $(id).hidden = !v.show.includes(id);
+    for (const id of ["code-form", "start", "level", "stop", "retry"]) $(id).hidden = !v.show.includes(id);
 }
 
 function join(candidate) {
@@ -49,8 +58,15 @@ function setPeer(connected) {
     $("peer").textContent = connected ? `Connected to screen ${code}` : `Screen ${code} is not open right now`;
 }
 
-socket.on("connect", () => (code ? join(code) : render("code")));
-socket.on("peer", ({ connected }) => setPeer(connected));
+if (socket) {
+    socket.on("connect", () => (code ? join(code) : render("code")));
+    socket.on("peer", ({ connected }) => setPeer(connected));
+    // socket.io keeps retrying in the background; once it gets through, "connect" pairs as usual.
+    setTimeout(() => { if (!socket.connected && !view) render("unreachable"); }, CONNECT_WAIT_MS);
+} else {
+    render("unreachable");
+}
+$("retry").onclick = () => location.reload();
 
 $("code-form").onsubmit = (e) => {
     e.preventDefault();
@@ -84,7 +100,7 @@ function record(t, x, y, z) {
 }
 
 setInterval(() => {
-    if (batch.length === 0) return;
+    if (batch.length === 0 || !socket) return;
     socket.volatile.emit("samples", batch);
     batch = [];
 }, SEND_EVERY_MS);
@@ -130,6 +146,7 @@ document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && stopSensor) keepAwake();
 });
 
-// Browsers refuse service workers over a self-signed cert. The page works without one; it only
-// loses offline launches, so the failure is not worth an error in the console.
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/phone/sw.js", { scope: "/phone/" }).catch(() => {});
+// No service worker: its offline copy of this page hid connection problems (see sw.js). Remove any
+// a phone still has from before, with its saved files, so every visit loads from the server.
+navigator.serviceWorker?.getRegistrations().then((all) => all.forEach((r) => r.unregister())).catch(() => {});
+window.caches?.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => {});

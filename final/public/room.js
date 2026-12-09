@@ -62,12 +62,41 @@
     let start = 0;
     window.addEventListener("room:clock", (e) => { start = performance.now() - (Number(e.detail) || 0); });
 
+    // If this computer's GPU cannot keep up, frames run long and the browser shows them half drawn,
+    // filling from the bottom up. When most recent frames take over SLOW_MS, the room draws at a
+    // lower resolution and the browser stretches it to fill the screen; the soft smoke barely
+    // changes. It steps down to MIN_SCALE at most, and does not step back up until a reload.
+    // The Tune readout's render line shows where it settled (desktop.js reads window.roomStats).
+    // A screen that refreshes at 30 Hz spaces even perfect frames 33 ms apart, so slow is measured
+    // against the screen's own pace too: half again its fastest run of frames. That pace is capped at
+    // 34 ms, so a GPU that is slow from the very first frame still counts as slow.
+    const SLOW_MS = 25;
+    const MIN_SCALE = 0.5;
+    const stats = (window.roomStats = { scale: 1, frameMs: 0, width: 0, height: 0 });
+    let slowShare = 0; // recent share of slow frames, averaged over about a second
+    let screenMs = 34; // the screen's pace: the fastest average over a run of 30 frames
+    let run = { ms: 0, frames: 0 };
+
     let last = performance.now();
     function frame(now) {
-        const w = canvas.clientWidth;
-        const h = canvas.clientHeight;
+        const frameMs = now - last;
+        stats.frameMs += (frameMs - stats.frameMs) * 0.05;
+        if (frameMs < 250) { // skip a hidden tab's gap
+            run = { ms: run.ms + frameMs, frames: run.frames + 1 };
+            if (run.frames === 30) { screenMs = Math.min(screenMs, run.ms / 30); run = { ms: 0, frames: 0 }; }
+            const slow = frameMs > Math.max(SLOW_MS, screenMs * 1.5);
+            slowShare += ((slow ? 1 : 0) - slowShare) / 60;
+        }
+        if (slowShare > 0.5 && stats.scale > MIN_SCALE) {
+            stats.scale = Math.max(MIN_SCALE, stats.scale * 0.8);
+            slowShare = 0;
+            console.info(`room: frames slow, drawing at ${Math.round(stats.scale * 100)}% resolution`);
+        }
+        const w = Math.round(canvas.clientWidth * stats.scale);
+        const h = Math.round(canvas.clientHeight * stats.scale);
         if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
-        const dt = Math.min((now - last) / 1000, 0.25); // a hidden tab does not jump the stages
+        Object.assign(stats, { width: w, height: h });
+        const dt = Math.min(frameMs / 1000, 0.25); // a hidden tab does not jump the stages
         last = now;
         staged = Math.min(Math.max(staged + (held ? dt : -dt * look.stageFall), 0), stageEnd(look));
         const t = (now - start) / 1000;

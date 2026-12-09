@@ -30,13 +30,14 @@
     <p id="message"></p>
 
     <form id="code-form" hidden>
-        <input id="code-input" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="CODE">
+        <input id="code-input" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="WORD">
         <button type="submit">Pair</button>
     </form>
 
     <button id="start" class="big" type="button" hidden>Start</button>
     <div id="level" hidden><div></div></div>
     <button id="stop" type="button" hidden>Stop</button>
+    <button id="retry" type="button" hidden>Try again</button>
     <p id="peer"></p>
 
     <script src="/socket.io/socket.io.js"></script>

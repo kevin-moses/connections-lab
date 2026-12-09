@@ -1,24 +1,13 @@
-// Network first so edits show up immediately while developing. The cache only covers offline launches.
-const CACHE = "breath-phone-v1";
-const SHELL = ["/phone/", "/phone/phone.js", "/style.css", "/phone/manifest.webmanifest", "/phone/icon-192.png", "/phone/icon-512.png"];
+// Retired. This worker used to keep an offline copy of the phone page, but the page can do nothing
+// without the server, and the copy hid every connection problem: when the phone could not reach
+// the computer (a new self-signed certificate, the wrong Wi-Fi) it ran the saved page, which could
+// never connect and stopped at its heading, and the browser never got to show its certificate
+// warning. A phone that still has the old worker picks this one up on its next visit that reaches
+// the server: it deletes the saved copy, unregisters itself, and reloads the page from the network.
+self.addEventListener("install", () => self.skipWaiting());
 
-self.addEventListener("install", (e) => {
-    e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
-    self.skipWaiting();
-});
-
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
-
-self.addEventListener("fetch", (e) => {
-    const url = new URL(e.request.url);
-    if (e.request.method !== "GET" || url.pathname.startsWith("/socket.io/")) return;
-    e.respondWith(
-        fetch(e.request)
-            .then((res) => {
-                const copy = res.clone();
-                caches.open(CACHE).then((c) => c.put(e.request, copy));
-                return res;
-            })
-            .catch(() => caches.match(e.request, { ignoreSearch: true })),
-    );
-});
+self.addEventListener("activate", (e) => e.waitUntil((async () => {
+    for (const key of await caches.keys()) await caches.delete(key);
+    await self.registration.unregister();
+    for (const client of await self.clients.matchAll({ type: "window" })) client.navigate(client.url);
+})()));

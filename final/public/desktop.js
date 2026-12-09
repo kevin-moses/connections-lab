@@ -128,9 +128,17 @@ function frame(now) {
     requestAnimationFrame(frame);
 }
 
+// How the room is drawing on this computer: its resolution, the share of full resolution it settled
+// on, and the average time between frames (16.7 ms is a smooth 60 fps). See room.js.
+function renderLine() {
+    const s = window.roomStats;
+    return s ? `render    ${s.width}x${s.height} (${Math.round(s.scale * 100)}%) ${s.frameMs.toFixed(1)} ms` : "render    --";
+}
+
 function drawReadout(r) {
     $("readout").textContent = r
         ? [
+            renderLine(),
             `phones    ${phones.size}`,
             `samples   ${rate.hz.toFixed(0)} Hz`,
             `axis      ${r.axis}`,
@@ -147,7 +155,7 @@ function drawReadout(r) {
             `apart     ${syncMeasure.breathing < 2 ? "--" : `${syncMeasure.apart.toFixed(2)} (max ${params.syncApart})`}`,
             `match     ${syncMeasure.breathing < 2 ? "--" : `${syncMeasure.match.toFixed(2)} (max ${params.syncMatch})`}`,
         ].join("\n")
-        : "no samples yet";
+        : `${renderLine()}\nno samples yet`;
 }
 
 requestAnimationFrame(frame);

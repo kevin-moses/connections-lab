@@ -417,14 +417,12 @@ float fbm(vec2 p) {
 float ovalDistance(vec2 p, vec2 radii) {
   return (length(p / radii) - 1.0) * min(radii.x, radii.y);
 }
-// The room swells in time with the 4-7-8 guide (guide.js): in for 4 s, a 1 s pause, hold for 7, a
-// pause, out for 8, a pause. It stays full through the hold and both pauses around it.
+// The room swells in time with the 4-7-8 guide (guide.js): in for 4 s, hold for 7, out for 8.
 float breathCurve(float time) {
-  float x = mod(time, 22.0);
+  float x = mod(time, 19.0);
   if (x < 4.0) return smoothstep(0.0, 4.0, x);
-  if (x < 13.0) return 1.0;
-  if (x < 21.0) return 1.0 - smoothstep(13.0, 21.0, x);
-  return 0.0;
+  if (x < 11.0) return 1.0;
+  return 1.0 - smoothstep(11.0, 19.0, x);
 }
 vec3 hue(float h) {
   return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
@@ -488,20 +486,29 @@ void main() {
   float ph = fract(uTime / period);
   float fade = 1.0 - abs(2.0 * ph - 1.0);
 
+  // Each smoke works out where it can show before it runs its noise, and skips the noise where it
+  // cannot: the noise is nearly all of the shader's cost, and the rings cover a small part of the
+  // screen. Nothing shows inside the black oval either. Where a smoke's shape times its brightest
+  // color is below SKIP, it would add under 1/255, even after the gamma in finish() lifts the
+  // near-black background.
+  const float SKIP = 0.0002;
+  bool outside = od > 0.0;
+  float catchLit = max(lit.r, max(lit.g, lit.b)) * uSmokeCatch * 0.6; // the most light any smoke here can pick up
+
   // The outer smoke, centred on an oval uSmokeOffset larger than the black one.
-  if (uSmoke > 0.0) {
-    vec2 radii = OVAL + uSmokeOffset;
-    float d = ovalDistance(q, radii);
+  vec2 radii = OVAL + uSmokeOffset;
+  float d = ovalDistance(q, radii);
+  float radial = exp(-(d / uReach) * (d / uReach));
+  float above = q.y - radii.y * 0.4;
+  float width = 0.07 + uSmokeOffset * 0.6 + max(above, 0.0) * 0.5;
+  float plume = exp(-q.x * q.x / (width * width)) * smoothstep(-0.3, 0.05, above) * exp(-max(above, 0.0) / (uReach * 3.5));
+  plume = max(plume, radial * 0.35);
+  float outerShape = mix(radial, plume, uSmokeDir) * uSmoke;
+  if (outside && outerShape * (uSmokeGlow * 0.5 + catchLit) > SKIP) {
     float n0 = smokeLayer(q, dir, ph * period, vec2(0.0), uSmokeScale);
     float n1 = smokeLayer(q, dir, fract(ph + 0.5) * period, vec2(17.3, 9.1), uSmokeScale);
     float n = mix(n1, n0, fade);
-
-    float radial = exp(-(d / uReach) * (d / uReach));
-    float above = q.y - radii.y * 0.4;
-    float width = 0.07 + uSmokeOffset * 0.6 + max(above, 0.0) * 0.5;
-    float plume = exp(-q.x * q.x / (width * width)) * smoothstep(-0.3, 0.05, above) * exp(-max(above, 0.0) / (uReach * 3.5));
-    plume = max(plume, radial * 0.35);
-    float sd = smoothstep(uWisp, uWisp + 0.3, n) * mix(radial, plume, uSmokeDir) * uSmoke;
+    float sd = smoothstep(uWisp, uWisp + 0.3, n) * outerShape;
 
     vec3 sc = uSmokeCol;
     if (uSmokeMode == 1) sc = total > 1e-4 ? lit / total : tint;
@@ -511,12 +518,12 @@ void main() {
   }
 
   // The middle smoke: a ring uMiddleWidth wide, ending where the outer smoke is centred.
-  if (uMiddle > 0.0 && uSmokeOffset > 0.0) {
-    float a = max(uSmokeOffset - uMiddleWidth, 0.0), b = uSmokeOffset;
-    float feather = uMiddleWidth * 0.3;
-    // Between two outlines: the black oval grown by a, and grown by b, the outer smoke's own outline.
-    float ring = smoothstep(-feather, feather, ovalDistance(q, OVAL + a))
-               * (1.0 - smoothstep(-feather, feather, ovalDistance(q, OVAL + b)));
+  float ringIn = max(uSmokeOffset - uMiddleWidth, 0.0), ringOut = uSmokeOffset;
+  float feather = uMiddleWidth * 0.3;
+  // Between two outlines: the black oval grown by ringIn, and by ringOut, the outer smoke's own outline.
+  float ring = smoothstep(-feather, feather, ovalDistance(q, OVAL + ringIn))
+             * (1.0 - smoothstep(-feather, feather, ovalDistance(q, OVAL + ringOut)));
+  if (outside && uSmokeOffset > 0.0 && ring * uMiddle * (uMiddleGlow * 0.5 + catchLit) > SKIP) {
     float n0 = smokeLayer(q, dir, ph * period, vec2(63.1, 12.9), uMiddleScale);
     float n1 = smokeLayer(q, dir, fract(ph + 0.5) * period, vec2(29.4, 51.6), uMiddleScale);
     float n = mix(n1, n0, fade);
@@ -525,13 +532,13 @@ void main() {
   }
 
   // The inner smoke, rising off the black oval's surface and filling the gap out to the outer smoke.
-  if (uInner > 0.0) {
-    float odp = max(od, 0.0);
+  float odp = max(od, 0.0);
+  float band = exp(-(odp / uInnerReach) * (odp / uInnerReach));
+  if (uInnerLimit > 0.0) band *= 1.0 - smoothstep(-uInnerLimit * 0.4, 0.0, ovalDistance(q, OVAL + uInnerLimit));
+  if (outside && band * uInner * (uInnerGlow * 0.5 + catchLit) > SKIP) {
     float n0 = smokeLayer(q, dir, ph * period, vec2(41.7, 3.3), uInnerScale);
     float n1 = smokeLayer(q, dir, fract(ph + 0.5) * period, vec2(8.9, 27.1), uInnerScale);
     float n = mix(n1, n0, fade);
-    float band = exp(-(odp / uInnerReach) * (odp / uInnerReach));
-    if (uInnerLimit > 0.0) band *= 1.0 - smoothstep(-uInnerLimit * 0.4, 0.0, ovalDistance(q, OVAL + uInnerLimit));
     float sd = smoothstep(uInnerWisp, uInnerWisp + 0.3, n) * band * uInner;
     smoke += sd * (uInnerCol * uInnerGlow * 0.5 + lit * uSmokeCatch * 0.6);
   }

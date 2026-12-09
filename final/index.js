@@ -6,7 +6,8 @@ import { createServer as createNet, isIP } from "node:net";
 import { X509Certificate } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
-import QRCode from "qrcode";
+import { ovalQr } from "./oval-qr.js";
+import { WORDS } from "./words.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 const CERT = { key: "certs/key.pem", cert: "certs/cert.pem" };
@@ -21,8 +22,10 @@ const io = new Server(server);
 
 app.use(express.static("public"));
 
-const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ";
-const CODE = new RegExp(`^[${ALPHABET}]{4}$`);
+// Room codes are four-letter words (words.js). Any four letters parse, so links to rooms opened
+// before the switch from random letters still work.
+const CODE = /^[A-Z]{4}$/;
+const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ"; // for random codes, only once every word is in use
 const MAX_BATCH = 200;
 
 const parseCode = (raw) => {
@@ -66,11 +69,20 @@ function pairWarning(url) {
     return covered ? null : `The HTTPS certificate does not cover ${hostname}, so the phone will refuse the page. This computer's address has probably changed. Run \`npm run cert\` and restart.`;
 }
 
+// The QR code opens /join/CODE, which sends the phone on to /phone/?room=CODE. Being outside
+// /phone/, it is never answered by the service worker older phones still have there (see
+// public/phone/sw.js), so the browser always reaches the server itself and can show its
+// certificate warning, instead of the worker quietly serving a stale page that cannot connect.
+app.get("/join/:code", (req, res) => {
+    const code = parseCode(req.params.code);
+    res.redirect(code ? `/phone/?room=${code}` : "/phone/");
+});
+
 app.get("/pair/:code", async (req, res) => {
     const code = parseCode(req.params.code);
     if (!code) return res.status(400).json({ error: "bad code" });
-    const url = `${publicOrigin(req)}/phone/?room=${code}`;
-    const svg = await QRCode.toString(url, { type: "svg", margin: 1 });
+    const url = `${publicOrigin(req)}/join/${code}`;
+    const svg = ovalQr(url, code);
     res.json({ url, svg, warning: pairWarning(url) });
 });
 
@@ -79,6 +91,8 @@ app.get("/pair/:code", async (req, res) => {
 const rooms = new Map();
 
 function newCode() {
+    const free = WORDS.filter((w) => !rooms.has(w));
+    if (free.length) return free[Math.floor(Math.random() * free.length)];
     let code;
     do {
         code = Array.from({ length: 4 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join("");
