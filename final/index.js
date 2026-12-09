@@ -21,6 +21,9 @@ const cert = tls && new X509Certificate(tls.cert);
 const io = new Server(server);
 
 app.use(express.static("public"));
+// Tone.js for the room's sound (public/audio.js). Its single-file build sets window.Tone; the ESM
+// build imports packages by bare name, which a browser cannot resolve without a bundler.
+app.use("/vendor/tone", express.static("node_modules/tone/build"));
 
 // Room codes are four-letter words (words.js). Any four letters parse, so links to rooms opened
 // before the switch from random letters still work.

@@ -4,7 +4,7 @@
 // The settings, scene and shader are scene.js's, the same ones the room draws with, and "Copy for
 // room" writes out look.js, so what the lab shows is what the room shows.
 (() => {
-    const { OVAL, TAU, withDefaults, simulatedLevels, scene, createRenderer } = window.Breathe;
+    const { OVAL, TAU, withDefaults, simulatedLevels, scene, stageProgress, stageEnd, createRenderer } = window.Breathe;
     const { LookControls } = window;
     // ---------------------------------------------------------------------------------------------
     // Presets: the versions shown in the gallery. Each only lists what it changes from the defaults.
@@ -202,6 +202,7 @@
         if (e.target.matches("input, select") && e.key !== "Escape") return;
         if (e.key === "g") $("view").click();
         else if (e.key === "h") $("panel-toggle").click();
+        else if (e.key === "s") $("sound")?.click();
         else if (e.key === " ") { e.preventDefault(); $("tour").click(); }
         else if (e.key === "ArrowRight") { stopTour(); loadPreset(state.preset + 1); }
         else if (e.key === "ArrowLeft") { stopTour(); loadPreset(state.preset - 1); }
@@ -210,6 +211,25 @@
     buildGallery();
     syncUi();
     renderControls();
+
+    // The lab's sound (lab-sound.js) hears the simulated people the way the room's hears phones:
+    // through the same room:* events desktop.js and room.js send. Room sync stands in for the sync
+    // amount, and the room counts as together while it is above 0. While it does, the rings stage in
+    // over time and run back down once it drops to 0, by the same rules as room.js, so the sound's
+    // carrier climbs and falls as it will in the room. Preview: synced still sets only what is drawn.
+    // The single view's settings play, even in the gallery.
+    let soundStaged = 0; // seconds of staging built up
+    let soundLast = performance.now();
+    function tellSound(p, t, now) {
+        const held = p.warmth > 0;
+        const dt = Math.min((now - soundLast) / 1000, 0.25);
+        soundLast = now;
+        soundStaged = Math.min(Math.max(soundStaged + (held ? dt : -dt * p.stageFall), 0), stageEnd(p));
+        dispatchEvent(new CustomEvent("room:lights", { detail: simulatedLevels(p, t) }));
+        dispatchEvent(new CustomEvent("room:sync", { detail: p.warmth }));
+        dispatchEvent(new CustomEvent("room:held", { detail: held }));
+        dispatchEvent(new CustomEvent("room:stages", { detail: stageProgress(p, soundStaged) }));
+    }
 
     const TOUR_MS = 9000;
     const start = performance.now();
@@ -241,6 +261,7 @@
             draw(state.params, t, 0, 0, w, h);
         }
         drawPaths(state.params, t, w, h);
+        tellSound(state.params, t, now);
         LookControls.updateWheels($("lab-panel"), state.params, t);
         requestAnimationFrame(frame);
     }

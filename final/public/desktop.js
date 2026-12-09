@@ -2,10 +2,15 @@ import { io } from "/socket.io/socket.io.esm.min.js";
 import { createDetector } from "/breath.js";
 import { loadParams, renderControls, resetParams } from "/params.js";
 import { TICK_MS, createSyncTimer, inStep, measure, trailLength } from "/sync.js";
+import { bindSoundButton, createAudio } from "/audio.js";
 
 const $ = (id) => document.getElementById(id);
 const socket = io();
 const params = loadParams();
+// The room's sound follows the room:* events this file sends. Browsers only allow audio after a
+// click or key press, so the button under the QR code starts it.
+const audio = createAudio(params);
+bindSoundButton($("sound"), audio, { off: "Turn on sound", on: "Sound on · turn off" });
 
 // Connection status: no phone, paired but not streaming, or receiving samples.
 const STATUS = {
@@ -135,10 +140,18 @@ function renderLine() {
     return s ? `render    ${s.width}x${s.height} (${Math.round(s.scale * 100)}%) ${s.frameMs.toFixed(1)} ms` : "render    --";
 }
 
+// What the headphones hear: on or off, and the filter and binaural beat sound.js asked for.
+function soundLine() {
+    const { available, running, targets: t } = audio.state;
+    if (!available) return "sound     Tone.js did not load";
+    return `sound     ${running ? "on " : "off"} cutoff ${t.cutoff.toFixed(0)}  carrier ${t.carrier.toFixed(0)}  beat ${t.beatHz.toFixed(2)} Hz`;
+}
+
 function drawReadout(r) {
     $("readout").textContent = r
         ? [
             renderLine(),
+            soundLine(),
             `phones    ${phones.size}`,
             `samples   ${rate.hz.toFixed(0)} Hz`,
             `axis      ${r.axis}`,
@@ -155,7 +168,7 @@ function drawReadout(r) {
             `apart     ${syncMeasure.breathing < 2 ? "--" : `${syncMeasure.apart.toFixed(2)} (max ${params.syncApart})`}`,
             `match     ${syncMeasure.breathing < 2 ? "--" : `${syncMeasure.match.toFixed(2)} (max ${params.syncMatch})`}`,
         ].join("\n")
-        : `${renderLine()}\nno samples yet`;
+        : `${renderLine()}\n${soundLine()}\nno samples yet`;
 }
 
 requestAnimationFrame(frame);

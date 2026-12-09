@@ -80,3 +80,25 @@
     letter-spacing: 0.08em;
     color: var(--muted);
 }
+
+/* The Sound section (lab-sound.js), styled like the look's sections below it. */
+#lab-sound { border-top: 1px solid var(--line); padding: 4px 0; }
+#lab-sound summary {
+    cursor: pointer;
+    padding: 6px 0;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+}
+#lab-sound summary:hover { color: var(--fg); }
+#lab-sound .note { margin: 4px 0 8px; color: var(--muted); font-size: 12px; }
+#lab-sound-readout {
+    margin: 8px 0;
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--muted);
+    font-size: 12px;
+}
+#lab-sound-controls h3 { display: none; } /* the summary already says Sound */
