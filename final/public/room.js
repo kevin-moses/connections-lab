@@ -6,7 +6,7 @@
 // room's clock. The Look section of the Tune panel changes the look live; to keep a change, press
 // "Copy for room" there (or in the lab) and paste over look.js.
 (() => {
-    const { MAX_LIGHTS, withDefaults, stageProgress, stageEnd, createRenderer } = window.Breathe;
+    const { MAX_LIGHTS, withDefaults, rateFactor, stageProgress, stageEnd, createRenderer } = window.Breathe;
     const { LookControls } = window;
 
     // Tune panel edits are kept in this browser across reloads, but only while look.js still says
@@ -46,6 +46,29 @@
         levels = sent.slice(0, MAX_LIGHTS).map((v) => Math.max(Math.min(Number(v) || 0, 1), 0));
     });
 
+    // Each phone's breaths per minute, in the same order as the lights, null until it has counted
+    // two breaths. Each light orbits at the speed its own rate sets (rateFactor in scene.js). A rate
+    // changes once per breath, so each light eases to its new speed over a few seconds instead of
+    // lurching, and keeps its own orbit time (travel) that the speed runs forward. A new light
+    // starts on the room clock, where it would have been at Speed.
+    const RATE_EASE_S = 3;
+    let rates = [];
+    let travel = [];
+    let speeds = [];
+    window.addEventListener("room:rates", (e) => { rates = Array.isArray(e.detail) ? e.detail : []; });
+    function moveLights(t, dt) {
+        const n = levels.length;
+        travel.length = Math.min(travel.length, n);
+        speeds.length = Math.min(speeds.length, n);
+        const ease = 1 - Math.exp(-dt / RATE_EASE_S);
+        for (let i = 0; i < n; i++) {
+            const target = rateFactor(look, Number(rates[i]) || null);
+            if (travel[i] === undefined) { travel[i] = t; speeds[i] = target; }
+            speeds[i] += (target - speeds[i]) * ease;
+            travel[i] += dt * speeds[i];
+        }
+    }
+
     // How far the room has changed because everyone is breathing together, 0..1, from desktop.js.
     let sync = 0;
     window.addEventListener("room:sync", (e) => { sync = Math.max(Math.min(Number(e.detail) || 0, 1), 0); });
@@ -60,7 +83,10 @@
     // The room's clock counts from when the room opened, sent by desktop.js, so every screen in a
     // room shows the lights at the same point in their orbit. Until then it counts from page load.
     let start = 0;
-    window.addEventListener("room:clock", (e) => { start = performance.now() - (Number(e.detail) || 0); });
+    window.addEventListener("room:clock", (e) => {
+        start = performance.now() - (Number(e.detail) || 0);
+        travel = []; // lights start over from the room clock
+    });
 
     // If this computer's GPU cannot keep up, frames run long and the browser shows them half drawn,
     // filling from the bottom up. When most recent frames take over SLOW_MS, the room draws at a
@@ -102,7 +128,8 @@
         // How far each smoke ring has come in, for the sound (audio.js), which steps its carrier up a ring at a time.
         dispatchEvent(new CustomEvent("room:stages", { detail: stageProgress(look, staged) }));
         const t = (now - start) / 1000;
-        draw(look, t, { w, h, levels, sync, held: staged });
+        moveLights(t, dt);
+        draw(look, t, { w, h, levels, travel, sync, held: staged });
         if (lookControls && !panel.hidden) LookControls.updateWheels(lookControls, look, t);
         requestAnimationFrame(frame);
     }

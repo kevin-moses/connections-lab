@@ -49,6 +49,10 @@ window.Breathe = (() => {
         { group: "Orbit", key: "orbit", label: "Path", kind: "select", options: ORBITS, value: "shared ellipse" },
         { group: "Orbit", key: "speed", label: "Speed", kind: "range", min: 0, max: 1.5, step: 0.01, value: 0.314, unit: "rad/s" },
         { group: "Orbit", key: "speedSpread", label: "Speed spread", kind: "range", min: 0, max: 1, step: 0.05, value: 0 },
+        { group: "Orbit", key: "rateSpeed", label: "Breath sets speed", kind: "range", min: 0, max: 1, step: 0.05, value: 1,
+            hint: "How much each person's breathing rate sets their light's orbit speed. At 1, speed is in proportion to breaths per minute; at 0, every light keeps Speed." },
+        { group: "Orbit", key: "rateRef", label: "Speed's pace", kind: "range", min: 2, max: 20, step: 0.5, value: 12, unit: "bpm",
+            hint: "The breathing rate that orbits at exactly Speed. Slower breathing orbits slower, faster breathing faster." },
         { group: "Orbit", key: "radiusX", label: "Width", kind: "range", min: 0.15, max: 0.8, step: 0.01, value: 0.32,
             hint: "Comets: closest approach to the oval." },
         { group: "Orbit", key: "radiusY", label: "Height", kind: "range", min: 0.15, max: 0.8, step: 0.01, value: 0.4 },
@@ -168,8 +172,10 @@ window.Breathe = (() => {
             when: (p) => p.middle > 0 },
         { group: "Middle smoke", key: "middleWisp", label: "Wispiness", kind: "range", min: 0, max: 0.8, step: 0.01, value: 0.3,
             when: (p) => p.middle > 0 },
-        { group: "Middle smoke", key: "middleGlow", label: "Own glow", kind: "range", min: 0, max: 4, step: 0.01, value: 1.5,
-            when: (p) => p.middle > 0 },
+        { group: "Middle smoke", key: "middleGlow", label: "Glow inhaled", kind: "range", min: 0, max: 4, step: 0.01, value: 4,
+            when: (p) => p.middle > 0, hint: "Its own glow at the top of the room's breath in. It slides to Glow exhaled as the room breathes out." },
+        { group: "Middle smoke", key: "middleGlowExhaled", label: "Glow exhaled", kind: "range", min: 0, max: 4, step: 0.01, value: 1,
+            when: (p) => p.middle > 0, hint: "Its own glow at the end of the room's breath out." },
         { group: "Inner smoke", key: "inner", label: "Amount", kind: "range", min: 0, max: 2.5, step: 0.01, value: 0,
             hint: "A second smoke between the black oval and the outer smoke, on its own color cycle. 0 turns it off." },
         { group: "Inner smoke", key: "innerCycleWheel", label: "Cycle", kind: "wheel", cycle: "inner", when: (p) => p.inner > 0,
@@ -210,13 +216,27 @@ window.Breathe = (() => {
     const rand = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
     const signed = (i, k) => rand(i, k) * 2 - 1;
 
+    // The lab's simulated people: each breathes at its own steady pace around Breaths/min.
+    const simulatedBpm = (p, i) => p.bpm * (1 + p.bpmSpread * signed(i, 5) * 0.35);
     function breathLevel(p, i, t) {
-        const bpm = p.bpm * (1 + p.bpmSpread * signed(i, 5) * 0.35);
-        return 0.5 - 0.5 * Math.cos(TAU * (t * bpm / 60 + p.phaseSpread * rand(i, 6)));
+        return 0.5 - 0.5 * Math.cos(TAU * (t * simulatedBpm(p, i) / 60 + p.phaseSpread * rand(i, 6)));
     }
 
+    // How fast a light orbits for someone breathing at bpm, as a multiple of Speed: bpm / Speed's
+    // pace, raised to Breath sets speed, so 1 is in proportion and 0 ignores the rate. Until a
+    // phone has counted two breaths it has no rate, and orbits at Speed.
+    function rateFactor(p, bpm) {
+        if (!(bpm > 0) || !p.rateSpeed) return 1;
+        const ratio = Math.min(Math.max(bpm / p.rateRef, 0.25), 3);
+        return ratio ** p.rateSpeed;
+    }
+    // Each simulated light's orbit time when its pace never changes: the clock, scaled by its rate.
+    const simulatedTravel = (p, t, n) => Array.from({ length: n }, (_, i) => t * rateFactor(p, simulatedBpm(p, i)));
+
     // Position in the shader's room units: the oval is 0.12 x 0.18, y is up, z toward the viewer.
-    function orbitPosition(p, i, n, t, level) {
+    // travel is this light's orbit time: the clock, run faster or slower by its breathing rate
+    // (rateFactor). The orbit follows it; wobble and flicker keep the room's clock t.
+    function orbitPosition(p, i, n, t, level, travel = t) {
         const phase = (TAU * i) / n;
         const dir = p.alternate && i % 2 ? -1 : 1;
         const speed = p.speed * (1 + p.speedSpread * signed(i, 1) * 0.6);
@@ -227,7 +247,7 @@ window.Breathe = (() => {
         if (p.orbit === "3d ellipse") {
             // A flat ring seen from just above: one fixed ellipse per light. The lower half is the near
             // side, so the light crosses in front of the oval on the way down and behind it on the way up.
-            const th = dir * speed * t + phase;
+            const th = dir * speed * travel + phase;
             const ex = Math.cos(th) * p.radiusX * scale;
             const ey = Math.sin(th) * p.radiusY * scale;
             const turn = ((p.ringAngle + p.ringSpread * (n > 1 ? i / (n - 1) - 0.5 : 0)) * Math.PI) / 180;
@@ -237,7 +257,7 @@ window.Breathe = (() => {
         } else if (p.orbit === "comets") {
             const e = p.ecc;
             const a = (p.radiusX * scale) / (1 - e);
-            const mean = dir * speed * Math.pow(0.32 / a, 1.5) * t + phase;
+            const mean = dir * speed * Math.pow(0.32 / a, 1.5) * travel + phase;
             let E = mean;
             for (let k = 0; k < 8; k++) E -= (E - e * Math.sin(E) - mean) / (1 - e * Math.cos(E));
             const ox = a * (Math.cos(E) - e);
@@ -246,19 +266,19 @@ window.Breathe = (() => {
             x = ox * Math.cos(w) - oy * Math.sin(w);
             y = ox * Math.sin(w) + oy * Math.cos(w);
         } else if (p.orbit === "spirograph") {
-            const th = dir * speed * t + phase;
+            const th = dir * speed * travel + phase;
             const k = p.lobes + 1;
             const r2 = p.lobeSize * 0.5;
             x = (Math.cos(th) + r2 * Math.cos(k * th)) * p.radiusX * scale;
             y = (Math.sin(th) + r2 * Math.sin(k * th)) * p.radiusY * scale;
         } else if (p.orbit === "weave") {
-            const th = dir * speed * t + phase;
+            const th = dir * speed * travel + phase;
             x = Math.sin(th) * p.radiusX * scale;
             y = Math.sin(p.lobes * th + phase) * p.radiusY * scale;
             z = Math.cos(th) * 0.3; // depth, for perspective and behind-dim
         } else {
             const ringSpeed = p.orbit === "nested rings" ? Math.pow(scale, -1.5) : 1;
-            const th = dir * speed * ringSpeed * t + phase;
+            const th = dir * speed * ringSpeed * travel + phase;
             x = Math.cos(th) * p.radiusX * scale;
             y = Math.sin(th) * p.radiusY * scale;
         }
@@ -336,14 +356,15 @@ window.Breathe = (() => {
     }
 
     // levels holds each light's breath, 0 (exhaled) to 1 (inhaled): simulated in the lab, from phones in the room.
-    function scene(p, t, levels) {
+    // travel holds each light's orbit time (see orbitPosition); without it, every light keeps the clock.
+    function scene(p, t, levels, travel = []) {
         const n = Math.min(levels.length, MAX_LIGHTS);
         const lights = [];
         let sum = 0;
         for (let i = 0; i < n; i++) {
             const level = levels[i];
             sum += level;
-            let [x, y, z] = orbitPosition(p, i, n, t, level);
+            let [x, y, z] = orbitPosition(p, i, n, t, level, travel[i] ?? t);
             const depth = Math.max(-1, Math.min(1, z / 0.35));
             const near = 1 + p.perspective * depth * 0.5;
             x *= 1 + p.perspective * depth * 0.15;
@@ -596,8 +617,8 @@ void main() {
         const powBuf = new Float32Array(MAX_LIGHTS);
         const coreBuf = new Float32Array(MAX_LIGHTS);
 
-        function draw(p, t, { x = 0, y = 0, w, h, levels, sync = 0, held = Infinity }) {
-            const { lights, breath } = scene(p, t, levels);
+        function draw(p, t, { x = 0, y = 0, w, h, levels, travel, sync = 0, held = Infinity }) {
+            const { lights, breath } = scene(p, t, levels, travel);
             const amount = stageAmounts(p, held);
             posBuf.fill(0); colBuf.fill(0); powBuf.fill(0); coreBuf.fill(0.01);
             lights.forEach((l, i) => {
@@ -638,7 +659,8 @@ void main() {
             gl.uniform1f(U.uMiddle, amount.middle * pulse);
             gl.uniform1f(U.uMiddleWidth, p.middleWidth);
             gl.uniform1f(U.uMiddleWisp, p.middleWisp);
-            gl.uniform1f(U.uMiddleGlow, p.middleGlow);
+            // The middle ring's glow follows the room's breath: Glow exhaled at the bottom, Glow inhaled at the top.
+            gl.uniform1f(U.uMiddleGlow, p.middleGlowExhaled + (p.middleGlow - p.middleGlowExhaled) * breath);
             gl.uniform1f(U.uMiddleScale, p.middleScale);
             gl.uniform3fv(U.uMiddleCol, cycleColor(p, CYCLES.middle, t));
             gl.uniform1f(U.uSmokeDir, p.smokeDir);
@@ -659,5 +681,5 @@ void main() {
     }
 
     return { MAX_LIGHTS, OVAL, TAU, PARAMS, DEFAULTS, CYCLES, withDefaults, breathLevel, simulatedLevels, scene,
-        cyclePosition, stageProgress, stageAmounts, stageEnd, createRenderer };
+        rateFactor, simulatedTravel, cyclePosition, stageProgress, stageAmounts, stageEnd, createRenderer };
 })();

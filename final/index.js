@@ -36,6 +36,11 @@ const parseCode = (raw) => {
     return CODE.test(code) ? code : null;
 };
 
+// Each screen names itself with a short random id (desktop.js) and puts it in its QR code, so a
+// phone that scans it is known as that screen's phone, the one it calibrates.
+const SCREEN = /^[a-z0-9]{8}$/;
+const parseScreen = (raw) => (SCREEN.test(String(raw ?? "")) ? String(raw) : null);
+
 const parseSamples = (raw) =>
     Array.isArray(raw) && raw.length > 0 && raw.length <= MAX_BATCH &&
     raw.every((s) => Array.isArray(s) && s.length === 4 && s.every(Number.isFinite))
@@ -78,19 +83,23 @@ function pairWarning(url) {
 // certificate warning, instead of the worker quietly serving a stale page that cannot connect.
 app.get("/join/:code", (req, res) => {
     const code = parseCode(req.params.code);
-    res.redirect(code ? `/phone/?room=${code}` : "/phone/");
+    const screen = parseScreen(req.query.s);
+    res.redirect(code ? `/phone/?room=${code}${screen ? `&screen=${screen}` : ""}` : "/phone/");
 });
 
 app.get("/pair/:code", async (req, res) => {
     const code = parseCode(req.params.code);
     if (!code) return res.status(400).json({ error: "bad code" });
-    const url = `${publicOrigin(req)}/join/${code}`;
+    const screen = parseScreen(req.query.screen);
+    const url = `${publicOrigin(req)}/join/${code}${screen ? `?s=${screen}` : ""}`;
     const svg = ovalQr(url, code);
     res.json({ url, svg, warning: pairWarning(url) });
 });
 
-// code -> { screens: Set<socketId>, phones: Set<socketId>, createdAt: ms }. Every screen in a room
-// gets every phone's samples, so they all draw the same lights.
+// code -> { screens: Set<socketId>, phones: Map<socketId, { screen, invert }>, createdAt: ms }.
+// Every screen in a room gets every phone's samples, so they all draw the same lights. screen is the
+// id of the screen whose QR code the phone scanned; invert is what that screen's calibration found,
+// or null before it has run, when each screen goes by its own Invert setting.
 const rooms = new Map();
 
 function newCode() {
@@ -105,16 +114,18 @@ function newCode() {
 
 
 // Tells everyone in a room who else is there: each screen learns which phones are in it, in the
-// order they joined, and each phone learns whether any screen is showing.
+// order they joined, whose screen each belongs to and how it reads, and each phone learns whether
+// any screen is showing.
 function announce(code) {
     const room = rooms.get(code);
     if (!room) return;
-    for (const id of room.screens) io.to(id).emit("phones", [...room.phones]);
-    for (const id of room.phones) io.to(id).emit("peer", { connected: room.screens.size > 0 });
+    const phones = [...room.phones].map(([id, phone]) => ({ id, ...phone }));
+    for (const id of room.screens) io.to(id).emit("phones", phones);
+    for (const id of room.phones.keys()) io.to(id).emit("peer", { connected: room.screens.size > 0 });
 }
 
 function seatDesktop(socket, code) {
-    const room = rooms.get(code) ?? { screens: new Set(), phones: new Set(), createdAt: Date.now() };
+    const room = rooms.get(code) ?? { screens: new Set(), phones: new Map(), createdAt: Date.now() };
     room.screens.add(socket.id);
     rooms.set(code, room);
     socket.data = { role: "desktop", code };
@@ -123,9 +134,9 @@ function seatDesktop(socket, code) {
     return room;
 }
 
-function seatPhone(socket, code) {
+function seatPhone(socket, code, screen) {
     const room = rooms.get(code);
-    room.phones.add(socket.id);
+    room.phones.set(socket.id, { screen, invert: null });
     socket.data = { role: "phone", code };
     socket.join(code);
     announce(code);
@@ -136,17 +147,30 @@ io.on("connection", (socket) => {
     // A screen opened with ?room=CODE joins that room, alongside any screens already showing it.
     // Without a code it starts a new room. elapsed is the room's age, so every screen in it runs
     // the shader on the same clock and the lights sit at the same place in their orbit.
-    socket.on("desktop:hello", (requested, ack) => {
+    socket.on("desktop:hello", (requested, screen, ack) => {
+        if (typeof screen === "function") [screen, ack] = [null, screen]; // a page from before screen ids
         const code = parseCode(requested) ?? newCode();
         const room = seatDesktop(socket, code);
         ack?.({ code, peerConnected: room.phones.size > 0, elapsed: Date.now() - room.createdAt });
     });
 
-    socket.on("phone:join", (requested, ack) => {
+    // screen: the id from the QR code the phone scanned, or null if it typed the code.
+    socket.on("phone:join", (requested, screen, ack) => {
+        if (typeof screen === "function") [screen, ack] = [null, screen]; // a page from before screen ids
         const code = parseCode(requested);
         if (!code || !rooms.has(code)) return ack?.({ ok: false, error: "No screen is showing that code." });
-        const peerConnected = seatPhone(socket, code);
+        const peerConnected = seatPhone(socket, code, parseScreen(screen));
         ack?.({ ok: true, code, peerConnected });
+    });
+
+    // A screen's calibration found which way its phone reads: invert means a breath in moves the
+    // signal down. Every screen in the room hears it, so they all read that phone the same way.
+    socket.on("phone:calibrate", (raw) => {
+        if (socket.data.role !== "desktop") return;
+        const phone = rooms.get(socket.data.code)?.phones.get(raw?.phone);
+        if (!phone) return;
+        phone.invert = Boolean(raw.invert);
+        announce(socket.data.code);
     });
 
     socket.on("samples", (raw) => {

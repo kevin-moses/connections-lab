@@ -15,8 +15,8 @@ const LEVEL_RANGE = 0.2;
 const VIEWS = {
     code: { title: "Pair with the screen", message: "Type the four-letter word shown on the screen.", show: ["code-form"] },
     joining: { title: "Pairing…", message: "", show: [] },
-    ready: { title: "Paired", message: "Sit upright. Hold the phone flat against your chest, screen out, top pointing up. Then press Start.", show: ["start"] },
-    streaming: { title: "Breathe normally", message: "Keep the phone still against your chest. The screen stays awake while this runs.", show: ["level", "stop"] },
+    ready: { title: "Paired", message: "Press Start, then hold the phone flat against your chest, screen facing in, top pointing up. Follow the big screen from there.", show: ["start"] },
+    streaming: { title: "Breathe normally", message: "Keep the phone still against your chest, screen facing in, and follow the big screen. This screen stays awake while it runs.", show: ["level", "stop"] },
     blocked: { title: "No motion sensor", message: "", show: ["start"] },
     unreachable: {
         title: "Can't reach the screen",
@@ -26,6 +26,9 @@ const VIEWS = {
 };
 
 let code = (query.get("room") || localStorage.getItem("breath.room") || "").toUpperCase();
+// The screen whose QR code this phone scanned: that screen walks its person through calibration.
+// Kept with the room, so a reload rejoins as the same screen's phone. A typed code has none.
+let screen = query.has("room") ? query.get("screen") : localStorage.getItem("breath.screen");
 let view = null;
 let batch = [];
 let stopSensor = null;
@@ -42,13 +45,15 @@ function render(next, message) {
 
 function join(candidate) {
     render("joining");
-    socket.emit("phone:join", candidate, (res) => {
+    socket.emit("phone:join", candidate, screen, (res) => {
         if (!res.ok) {
             $("code-input").value = candidate;
             return render("code", res.error);
         }
         code = res.code;
         localStorage.setItem("breath.room", code);
+        if (screen) localStorage.setItem("breath.screen", screen);
+        else localStorage.removeItem("breath.screen");
         setPeer(res.peerConnected);
         if (view !== "streaming") render(stopSensor ? "streaming" : "ready");
     });
@@ -70,6 +75,7 @@ $("retry").onclick = () => location.reload();
 
 $("code-form").onsubmit = (e) => {
     e.preventDefault();
+    screen = null;
     join($("code-input").value.trim().toUpperCase());
 };
 
@@ -121,7 +127,9 @@ async function startMotion() {
     return () => window.removeEventListener("devicemotion", onMotion);
 }
 
-// Fake sensor for testing without a phone: open /phone/?sim&room=CODE in any browser.
+// Fake sensor for testing without a phone: open /phone/?sim&room=CODE in any browser, or the
+// pairing link under the QR code with &sim added. It holds the phone screen facing in, as people
+// are asked to; a negative tilt breathes the other way, as a phone held upside down would.
 function startSimulator() {
     const bpm = Number(query.get("bpm")) || 12;
     const tilt = ((Number(query.get("tilt")) || 0.8) * Math.PI) / 180;
@@ -129,7 +137,7 @@ function startSimulator() {
         const t = performance.now();
         const angle = tilt * Math.sin((2 * Math.PI * bpm * t) / 60000);
         const noise = () => (Math.random() - 0.5) * 0.03;
-        record(t, noise(), -9.81 * Math.cos(angle) + noise(), 9.81 * Math.sin(angle) + noise());
+        record(t, noise(), -9.81 * Math.cos(angle) + noise(), -9.81 * Math.sin(angle) + noise());
     }, 1000 / SIM_HZ);
     return () => clearInterval(id);
 }

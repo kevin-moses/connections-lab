@@ -5,8 +5,8 @@ import { SOUND_DEFAULTS as SD } from "./sound.js"; // relative, so check-detecto
 export const PARAMS = [
     { group: "Signal", key: "axis", label: "Axis", kind: "select", options: ["auto", "x", "y", "z"], value: "z",
         hint: "Phone axis to read. Auto picks the one moving most." },
-    { group: "Signal", key: "invert", label: "Invert", kind: "toggle", value: false,
-        hint: "Flip if inhale shows as exhale." },
+    { group: "Signal", key: "invert", label: "Invert", kind: "toggle", value: true,
+        hint: "On for a phone held screen facing in, as people are asked to. Each phone's calibration flips its own reading on top of this if it reads backwards." },
     { group: "Signal", key: "smoothing", label: "Smoothing", kind: "range", min: 0.05, max: 2, step: 0.05, value: 0.6, unit: "s",
         hint: "Low-pass time constant. Higher is calmer but laggier." },
     { group: "Signal", key: "baseline", label: "Drift removal", kind: "range", min: 2, max: 30, step: 0.5, value: 8, unit: "s",

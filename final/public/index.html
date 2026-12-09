@@ -18,21 +18,38 @@
         <button id="settings-toggle" type="button">Tune</button>
     </header>
 
-    <section id="pair">
-        <div class="card">
+    <!-- The calibration room (calibrate.js): what a screen shows before its person joins the room.
+         The room stays dark behind it until Join the room. -->
+    <section id="calibrate">
+        <div class="cal-qr served-only">
+            <div id="qr"></div>
+            <button id="sound" type="button" title="Wear headphones: the beat is binaural, a different tone in each ear">turn on sound</button>
+            <p id="code">····</p>
+            <p id="pair-url"></p>
+            <p id="pair-warning" hidden></p>
+        </div>
+        <div class="cal-side">
             <h1>breathe with me</h1>
-            <div class="served-only">
-                <p>Scan the QR code to sync</p>
-                <div id="qr"></div>
-                <button id="sound" type="button" title="Wear headphones: the beat is binaural, a different tone in each ear">Turn on sound</button>
-                <p id="code">····</p>
-                <p id="pair-url"></p>
-                <p id="pair-warning" hidden></p>
+            <ol class="cal-steps">
+                <li style="--i: 0">turn off the lights</li>
+                <li style="--i: 1">sit upright</li>
+                <li style="--i: 2">brightness up</li>
+                <li style="--i: 3">hold the phone flat against your chest</li>
+                <li style="--i: 4">screen facing in, top of the phone pointing up</li>
+            </ol>
+            <div id="cal" class="served-only" aria-live="polite">
+                <p id="cal-title"></p>
+                <div id="cal-meter" hidden><div></div></div>
+                <div class="cal-actions">
+                    <button id="cal-sample" type="button" hidden>Take a sample breath</button>
+                    <button id="cal-join" class="primary" type="button" hidden>Join the room</button>
+                    <button id="cal-redo" type="button" hidden>Again</button>
+                </div>
+                <button id="cal-skip" class="quiet" type="button">Join without a phone</button>
             </div>
             <div class="file-only">
                 <p>Pairing runs through the server. In <code>final/</code>, run <code>npm run dev</code>, then open <a href="http://localhost:3000/">localhost:3000</a>.</p>
             </div>
-            <p class="hint">Turn off the lights | Sit upright | Brightness up | Hold the phone flat against your chest |  Screen facing out, top of the phone pointing up</p>
         </div>
     </section>
 
@@ -46,7 +63,7 @@
         <pre id="readout"></pre>
         <div class="actions">
             <button id="reset" type="button">Reset defaults</button>
-            <button id="show-pair" type="button">Show pairing</button>
+            <button id="show-pair" type="button">Calibration room</button>
         </div>
         <h3>Look</h3>
         <div id="look-controls"></div>

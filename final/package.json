@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
-    "check": "node scripts/check-detector.js && node scripts/check-sync.js && node scripts/check-sound.js",
+    "check": "node scripts/check-detector.js && node scripts/check-sync.js && node scripts/check-sound.js && node scripts/check-calibrate.js",
     "cert": "sh scripts/make-cert.sh",
     "icons": "node scripts/make-icons.js",
     "lab": "node -e \"import('express').then(({default:e})=>e().use(e.static('public')).use('/vendor/tone',e.static('node_modules/tone/build')).listen(8124,()=>console.log('lab at http://localhost:8124/lab.html')))\""

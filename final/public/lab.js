@@ -4,7 +4,7 @@
 // The settings, scene and shader are scene.js's, the same ones the room draws with, and "Copy for
 // room" writes out look.js, so what the lab shows is what the room shows.
 (() => {
-    const { OVAL, TAU, withDefaults, simulatedLevels, scene, stageProgress, stageEnd, createRenderer } = window.Breathe;
+    const { OVAL, TAU, withDefaults, simulatedLevels, simulatedTravel, scene, stageProgress, stageEnd, createRenderer } = window.Breathe;
     const { LookControls } = window;
     // ---------------------------------------------------------------------------------------------
     // Presets: the versions shown in the gallery. Each only lists what it changes from the defaults.
@@ -70,8 +70,13 @@
     if (!gl) { document.body.append("WebGL2 is not available in this browser."); return; }
     const render = createRenderer(gl);
     // One frame of settings p: simulated people, and the Room sync and staging sliders standing in for the room's.
-    const draw = (p, t, x, y, w, h) => render(p, t, { x, y, w, h, levels: simulatedLevels(p, t), sync: p.warmth, held: p.heldFor });
-    const labScene = (p, t) => scene(p, t, simulatedLevels(p, t));
+    // Each simulated person orbits at the speed their own pace sets (Breath sets speed).
+    const people = (p, t) => {
+        const levels = simulatedLevels(p, t);
+        return { levels, travel: simulatedTravel(p, t, levels.length) };
+    };
+    const draw = (p, t, x, y, w, h) => render(p, t, { x, y, w, h, ...people(p, t), sync: p.warmth, held: p.heldFor });
+    const labScene = (p, t) => { const { levels, travel } = people(p, t); return scene(p, t, levels, travel); };
 
     // Orbit paths for the next 40 s, drawn on a 2D canvas over the room. Ignores the haze ripple.
     const pathCanvas = $("paths");

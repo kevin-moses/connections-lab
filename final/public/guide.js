@@ -1,7 +1,7 @@
 // The 4-7-8 breathing guide along the bottom of the screen: breathe in for 4 s, hold for 7, breathe
 // out for 8. The dots below count each step's seconds right on time; the word comes in a second
 // late, giving people a beat to switch. It runs on the room's clock, like room.js, so every screen
-// in a room shows the same step, and the room's swell rises and falls with it. It stays hidden while the pairing card shows
+// in a room shows the same step, and the room's swell rises and falls with it. It stays hidden in the calibration room
 // (see style.css). A classic script, so it runs from disk too.
 (() => {
     // Keep in step with breathCurve in scene.js, which swells the room to the same timing.

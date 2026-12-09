@@ -48,44 +48,90 @@ button {
 }
 .pill.live { color: var(--inhale); }
 
-#pair {
+/* The calibration room (calibrate.js): black, the QR code in the middle of the screen, the setup
+   steps to its right. It covers the room until Join the room adds .in-room to the body. */
+#calibrate {
     position: fixed;
     inset: 0;
     display: grid;
-    place-items: center start;
-    padding: 0 5vw;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    background: #000;
     z-index: 2;
+    transition: opacity 1.5s ease, visibility 1.5s;
 }
-#pair[hidden] { display: none; }
+body.in-room #calibrate { opacity: 0; visibility: hidden; }
+.cal-qr { grid-column: 2; text-align: center; }
+.cal-qr p { margin: 8px 0; }
+.cal-side {
+    grid-column: 3;
+    align-self: center;
+    max-width: 30vw;
+    padding-left: 5vw;
+}
+.cal-side h1 { margin: 0 0 18px; font-weight: 500; }
+.cal-side a { color: var(--inhale); }
 
-.card {
-    width: min(380px, 90vw);
-    padding: 28px;
-    border-radius: 16px;
-    background: var(--card);
-    border: 1px solid var(--line);
-    text-align: center;
+/* One step per line, each fading in after the one before. */
+.cal-steps {
+    margin: 0 0 28px;
+    padding: 0;
+    list-style: none;
+    font-size: clamp(15px, 1.3vw, 20px);
+    line-height: 1.9;
 }
-.card h1 { margin: 0 0 4px; font-weight: 500; }
-.card p { margin: 8px 0; }
+.cal-steps li {
+    opacity: 0;
+    animation: cal-in 1.4s ease forwards;
+    animation-delay: calc(0.5s + var(--i) * 0.9s);
+}
+@keyframes cal-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
+
+#cal-title { margin: 0 0 16px; font-size: 18px; font-weight: 500; min-height: 1.4em; }
+/* A small outline of the room's oval that swells with this screen's phone as its person breathes. */
+#cal-meter {
+    --level: 0;
+    width: 40px;
+    height: 60px;
+    margin: 0 0 18px;
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+}
+#cal-meter div {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: var(--inhale);
+    transform: scale(calc(0.15 + var(--level) * 0.85));
+    opacity: calc(0.3 + var(--level) * 0.7);
+}
+#cal-meter[hidden] { display: none; }
+.cal-actions { display: flex; gap: 8px; margin-bottom: 14px; }
+.cal-actions button { padding: 10px 18px; }
+.cal-actions .primary { color: #000; background: #fff; border-color: #fff; }
+button.quiet { padding: 0; border: 0; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; }
+button.quiet:hover { color: var(--fg); }
 
 /* The oval QR code (oval-qr.js): 2:3, like the room's oval. Its code is about 70% of its width. */
 #qr {
-    height: min(360px, 42vh); /* short screens shrink it rather than push the card off screen */
+    height: min(420px, 52vh); /* short screens shrink it rather than push the rest off screen */
     aspect-ratio: 2 / 3;
-    margin: 16px auto;
+    margin: 0 auto 16px;
 }
 #qr svg { width: 100%; height: 100%; display: block; }
 
 /* Under the QR code: the click browsers need before the room's sound (audio.js) can play. */
-#sound { margin: 0 0 12px; }
+#sound { margin: 0 0 12px; border-color: #fff; }
 #sound.on { color: var(--inhale); border-color: var(--inhale); }
 
 #code { font-size: 36px; letter-spacing: 0.3em; font-weight: 600; }
-#pair-url { color: var(--muted); font-size: 12px; word-break: break-all; }
-#pair-warning { color: var(--exhale); font-size: 13px; }
-.hint { color: var(--muted); font-size: 13px; }
-.card a { color: var(--inhale); }
+#pair-url { color: var(--muted); font-size: 12px; word-break: break-all; max-width: 300px; margin: 0 auto; }
+#pair-warning { color: var(--exhale); font-size: 13px; max-width: 300px; margin: 0 auto; }
 
 #panel {
     position: fixed;
@@ -191,9 +237,6 @@ button {
     touch-action: none;
 }
 
-/* Clicks on empty space around the pairing card reach the room. */
-#pair { pointer-events: none; }
-.card { pointer-events: auto; }
 
 html:not(.file) .file-only, html.file .served-only { display: none; }
 
@@ -213,8 +256,8 @@ html:not(.file) .file-only, html.file .served-only { display: none; }
     z-index: 1;
     transition: opacity 1.2s ease;
 }
-/* Only once everyone is in the room: not while the pairing card shows. */
-#pair:not([hidden]) ~ #guide { opacity: 0; }
+/* Only once this screen's person has joined the room, not in the calibration room. */
+body:not(.in-room) #guide { opacity: 0; }
 
 #guide-word {
     font-size: clamp(12px, 1.5vw, 22px);
