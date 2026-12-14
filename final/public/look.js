@@ -1,11 +1,6 @@
-// The room's look: every setting scene.js reads, as chosen in the lab (lab.html).
-// To change it, tune the lab, press "Copy for room" and paste over this whole file.
+// The room's look settings for scene.js.
+// To update this file, use "Copy for room" in the Tune panel and paste the result here.
 window.BREATHE_LOOK = {
-    "count": 4,
-    "bpm": 9,
-    "bpmSpread": 0.3,
-    "phaseSpread": 0,
-    "warmth": 1,
     "orbit": "3d ellipse",
     "speed": 0.35,
     "speedSpread": 0.3,
@@ -24,7 +19,6 @@ window.BREATHE_LOOK = {
     "breathRadius": 0,
     "frontPass": false,
     "alternate": false,
-    "paths": false,
     "colorMode": "breath",
     "color": "#ffedff",
     "palette": "aurora",
@@ -105,7 +99,6 @@ window.BREATHE_LOOK = {
     "stageSeconds": 16,
     "stageInner": 2.5,
     "stageFall": 2,
-    "heldFor": 40,
     "haze": 0.55,
     "grain": 0
 };

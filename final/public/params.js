@@ -124,13 +124,11 @@ const CONTROLS = {
     },
 };
 
-// groups: only these groups' rows, as the lab does for Sound. Every group by default.
-export function renderControls(container, params, onChange, { groups } = {}) {
+export function renderControls(container, params, onChange) {
     container.replaceChildren();
     const onInput = () => { saveParams(params); onChange?.(); };
     let group = null;
     for (const def of PARAMS) {
-        if (groups && !groups.includes(def.group)) continue;
         if (def.group !== group) {
             group = def.group;
             container.append(el("h3", { textContent: group }));

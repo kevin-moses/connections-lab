@@ -1,5 +1,4 @@
-// The room's look, shared by the room (room.js) and the lab (lab.js): every setting with its
-// default, where each light is, its color, and the shader. The room's own values are in look.js.
+// The room's settings, light positions and colors, and shader. The room's chosen values are in look.js.
 // A classic script, so the room still runs when opened straight from disk.
 window.Breathe = (() => {
     const MAX_LIGHTS = 15;
@@ -32,20 +31,10 @@ window.Breathe = (() => {
     const isOrbit = (...modes) => (p) => modes.includes(p.orbit);
 
     // ---------------------------------------------------------------------------------------------
-    // Settings. Each row becomes a control in the lab and the room's Tune panel. `when` hides rows that
-    // the current mode ignores; labOnly rows only mean something in the lab, so the room leaves them out.
+    // Each setting becomes a control in the Tune panel. `when` hides rows the current mode ignores.
     // The defaults reproduce the room as first shipped; look.js holds what the room shows now.
     // ---------------------------------------------------------------------------------------------
     const PARAMS = [
-        { group: "People (simulated)", labOnly: true, key: "count", label: "Lights", kind: "range", min: 1, max: MAX_LIGHTS, step: 1, value: 4 },
-        { group: "People (simulated)", labOnly: true, key: "bpm", label: "Breaths/min", kind: "range", min: 3, max: 20, step: 0.5, value: 6 },
-        { group: "People (simulated)", labOnly: true, key: "bpmSpread", label: "Pace spread", kind: "range", min: 0, max: 1, step: 0.05, value: 0.3,
-            hint: "How different each person's pace is." },
-        { group: "People (simulated)", labOnly: true, key: "phaseSpread", label: "Out of step", kind: "range", min: 0, max: 1, step: 0.05, value: 1,
-            hint: "0 puts everyone's breath in step." },
-        { group: "People (simulated)", labOnly: true, key: "warmth", label: "Room sync", kind: "range", min: 0, max: 1, step: 0.01, value: 0,
-            hint: "Stands in for the sync amount: cool blue at 0, warm amber at 1." },
-
         { group: "Orbit", key: "orbit", label: "Path", kind: "select", options: ORBITS, value: "shared ellipse" },
         { group: "Orbit", key: "speed", label: "Speed", kind: "range", min: 0, max: 1.5, step: 0.01, value: 0.314, unit: "rad/s" },
         { group: "Orbit", key: "speedSpread", label: "Speed spread", kind: "range", min: 0, max: 1, step: 0.05, value: 0 },
@@ -79,7 +68,6 @@ window.Breathe = (() => {
         { group: "Orbit", key: "frontPass", label: "Pass in front", kind: "toggle", value: false,
             hint: "Lights on the near half of their orbit cross in front of the oval instead of behind it." },
         { group: "Orbit", key: "alternate", label: "Counter-rotate", kind: "toggle", value: false, hint: "Every other light goes the other way." },
-        { group: "Orbit", key: "paths", labOnly: true, label: "Show paths", kind: "toggle", value: false },
 
         { group: "Color", key: "colorMode", label: "Mode", kind: "select", options: COLOR_MODES, value: "mono" },
         { group: "Color", key: "color", label: "Color", kind: "color", value: "#8cadf2", when: (p) => p.colorMode === "mono" },
@@ -202,8 +190,6 @@ window.Breathe = (() => {
             when: (p) => p.stages, hint: "The inner smoke's amount once staged in. The middle and outer rings fade to their own Amount." },
         { group: "Sync stages", key: "stageFall", label: "Fade out", kind: "range", min: 0.25, max: 6, step: 0.25, value: 2, unit: "×",
             when: (p) => p.stages, hint: "How much faster the rings clear, outer first, once the room falls out of step." },
-        { group: "Sync stages", key: "heldFor", labOnly: true, label: "Preview: synced", kind: "range", min: 0, max: 40, step: 0.5, value: 40, unit: "s",
-            when: (p) => p.stages, hint: "Lab only. How long the room has breathed together, to preview the stages." },
         { group: "Room", key: "haze", label: "Room smoke", kind: "range", min: 0, max: 1.5, step: 0.01, value: 0.4425 },
         { group: "Room", key: "grain", label: "Film grain", kind: "range", min: 0, max: 6, step: 0.01, value: 2.16 },
     ];
@@ -216,12 +202,6 @@ window.Breathe = (() => {
     const rand = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
     const signed = (i, k) => rand(i, k) * 2 - 1;
 
-    // The lab's simulated people: each breathes at its own steady pace around Breaths/min.
-    const simulatedBpm = (p, i) => p.bpm * (1 + p.bpmSpread * signed(i, 5) * 0.35);
-    function breathLevel(p, i, t) {
-        return 0.5 - 0.5 * Math.cos(TAU * (t * simulatedBpm(p, i) / 60 + p.phaseSpread * rand(i, 6)));
-    }
-
     // How fast a light orbits for someone breathing at bpm, as a multiple of Speed: bpm / Speed's
     // pace, raised to Breath sets speed, so 1 is in proportion and 0 ignores the rate. Until a
     // phone has counted two breaths it has no rate, and orbits at Speed.
@@ -230,8 +210,6 @@ window.Breathe = (() => {
         const ratio = Math.min(Math.max(bpm / p.rateRef, 0.25), 3);
         return ratio ** p.rateSpeed;
     }
-    // Each simulated light's orbit time when its pace never changes: the clock, scaled by its rate.
-    const simulatedTravel = (p, t, n) => Array.from({ length: n }, (_, i) => t * rateFactor(p, simulatedBpm(p, i)));
 
     // Position in the shader's room units: the oval is 0.12 x 0.18, y is up, z toward the viewer.
     // travel is this light's orbit time: the clock, run faster or slower by its breathing rate
@@ -355,7 +333,7 @@ window.Breathe = (() => {
         return rotateHue(c, p.hueDrift * t);
     }
 
-    // levels holds each light's breath, 0 (exhaled) to 1 (inhaled): simulated in the lab, from phones in the room.
+    // levels holds each light's breath, 0 (exhaled) to 1 (inhaled), measured by the phones in the room.
     // travel holds each light's orbit time (see orbitPosition); without it, every light keeps the clock.
     function scene(p, t, levels, travel = []) {
         const n = Math.min(levels.length, MAX_LIGHTS);
@@ -379,7 +357,6 @@ window.Breathe = (() => {
         }
         return { lights, breath: n ? sum / n : 0.5 };
     }
-    const simulatedLevels = (p, t) => Array.from({ length: Math.min(Math.round(p.count), MAX_LIGHTS) }, (_, i) => breathLevel(p, i, t));
 
     // How far each ring has faded in after the room has breathed together for held seconds, 0..1:
     // [inner, middle, outer]. Each takes stageSeconds and starts once the one before is full. The
@@ -680,6 +657,6 @@ void main() {
         return draw;
     }
 
-    return { MAX_LIGHTS, OVAL, TAU, PARAMS, DEFAULTS, CYCLES, withDefaults, breathLevel, simulatedLevels, scene,
-        rateFactor, simulatedTravel, cyclePosition, stageProgress, stageAmounts, stageEnd, createRenderer };
+    return { MAX_LIGHTS, PARAMS, DEFAULTS, CYCLES, withDefaults, rateFactor, cyclePosition, stageProgress,
+        stageEnd, createRenderer };
 })();

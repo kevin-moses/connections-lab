@@ -9,9 +9,8 @@
 // filter would swallow the beat.
 //
 // Browsers only start audio from a click or key press, so nothing is built until start() is called
-// from one (bindSoundButton below wires a button to it). The lab (lab-sound.js) plays the same sound
-// from its simulated people. Every screen in a room gets the same phone samples and computes the same room:lights
-// and room:sync, so everyone listening hears the same sound state without any extra socket events.
+// from one (bindSoundButton below wires a button to it). Every screen gets the same phone samples
+// and computes the same room:lights and room:sync, so everyone hears the same sound state.
 import { soundTargets } from "/sound.js";
 
 const UPDATE_MS = 100; // how often the sound follows the room; each change glides, so no clicks

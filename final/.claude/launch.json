@@ -20,20 +20,6 @@
         "dev"
       ],
       "port": 3000
-    },
-    {
-      "name": "breathe-lab",
-      "runtimeExecutable": "python3",
-      "runtimeArgs": [
-        "-m",
-        "http.server",
-        "8123",
-        "--directory",
-        "public",
-        "--bind",
-        "127.0.0.1"
-      ],
-      "port": 8123
     }
   ]
 }
