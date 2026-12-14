@@ -1,5 +1,5 @@
-// Controls for the look's settings (scene.js's PARAMS), shared by the lab's panel and the room's
-// Tune panel: one collapsible section per group, rows hidden when their mode ignores them, and the
+// Controls for the look's settings (scene.js's PARAMS) in the room's Tune panel.
+// It has one collapsible section per group, rows hidden when their mode ignores them, and
 // color-cycle wheels. Also writes look.js. A classic script, like scene.js.
 window.LookControls = (() => {
     const { PARAMS, DEFAULTS, CYCLES, cyclePosition } = window.Breathe;
@@ -7,8 +7,8 @@ window.LookControls = (() => {
 
     // Builds the controls into root. Each edit changes params in place, then calls onChange.
     // open: "all" opens every section the first time, "none" starts them closed; after that each
-    // keeps whatever the person left it as. labOnly rows are left out unless lab is set.
-    function render(root, params, { onChange = () => {}, open = "all", lab = false } = {}) {
+    // keeps whatever the person left it as.
+    function render(root, params, { onChange = () => {}, open = "all" } = {}) {
         const opened = new Set([...root.querySelectorAll("details[open]")].map((d) => d.dataset.group));
         const firstTime = root.childElementCount === 0;
         root.replaceChildren();
@@ -18,7 +18,6 @@ window.LookControls = (() => {
         const changed = () => { refresh(); onChange(); };
         let section = null;
         for (const def of PARAMS) {
-            if (def.labOnly && !lab) continue;
             if (!section || section.dataset.group !== def.group) {
                 section = el("details", { open: firstTime ? open === "all" : opened.has(def.group) });
                 section.dataset.group = def.group;
@@ -84,12 +83,9 @@ window.LookControls = (() => {
     // Every setting, colors included, even those still at their defaults, so a copy is the whole
     // look and survives later changes to the defaults.
     const allSettings = (p) => Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, p[k]]));
-    const lookFile = (p) => `// The room's look: every setting scene.js reads, as chosen in the lab (lab.html).
-// To change it, tune the lab, press "Copy for room" and paste over this whole file.
+    const lookFile = (p) => `// The room's look settings for scene.js.
+// To update this file, use "Copy for room" in the Tune panel and paste the result here.
 window.BREATHE_LOOK = ${JSON.stringify(allSettings(p), null, 4)};
 `;
-    // Reads copied settings or a whole look.js: everything from the first { to the last }.
-    const parseSettings = (text) => JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
-
-    return { render, updateWheels, allSettings, lookFile, parseSettings };
+    return { render, updateWheels, allSettings, lookFile };
 })();

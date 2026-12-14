@@ -178,7 +178,7 @@ button.quiet:hover { color: var(--fg); }
 
 .actions { display: flex; gap: 8px; }
 
-/* The look's controls (look-controls.js), in the lab's panel and the room's Tune panel. */
+/* The look controls in the room's Tune panel. */
 .look-controls details { border-top: 1px solid var(--line); padding: 4px 0; }
 .look-controls summary {
     cursor: pointer;

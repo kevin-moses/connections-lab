@@ -1,10 +1,8 @@
 // Draws the meditation room full screen behind the page. A classic script, not a module, so it
 // still runs when index.html is opened straight from disk.
 //
-// The look is look.js, drawn by scene.js, the same code the lab (lab.html) draws with. This file
-// feeds the scene what the room knows: one light per phone, how in step everyone is, and the
-// room's clock. The Look section of the Tune panel changes the look live; to keep a change, press
-// "Copy for room" there (or in the lab) and paste over look.js.
+// scene.js draws the look in look.js using one light per phone, the room's sync level, and its clock.
+// To keep changes from the Look section of the Tune panel, press "Copy for room" and paste over look.js.
 (() => {
     const { MAX_LIGHTS, withDefaults, rateFactor, stageProgress, stageEnd, createRenderer } = window.Breathe;
     const { LookControls } = window;
@@ -14,8 +12,18 @@
     const STORAGE_KEY = "breathe.room.look.v1";
     const fromFile = () => withDefaults(window.BREATHE_LOOK ?? {});
     const base = JSON.stringify(LookControls.allSettings(fromFile()));
-    const saved = (() => { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch { return null; } })();
-    const look = saved?.base === base ? withDefaults(saved.params) : fromFile();
+    const look = (() => {
+        try {
+            const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+            // Compare only current settings so older saves can still match look.js.
+            if (saved && JSON.stringify(LookControls.allSettings(JSON.parse(saved.base))) === base) {
+                return LookControls.allSettings(withDefaults(saved.params));
+            }
+        } catch {
+            // Use the file settings if browser storage is unavailable or unreadable.
+        }
+        return fromFile();
+    })();
     const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify({ base, params: look }));
 
     const panel = document.getElementById("panel");
